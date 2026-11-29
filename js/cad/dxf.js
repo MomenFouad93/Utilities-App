@@ -135,6 +135,7 @@
       } else if (e.type === 'insert') {
         g(0, 'INSERT'); common(lay, e); g(2, enc(dxfName(e.block))); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
         g(41, f(e.scale || 1)); g(42, f((e.flip ? -1 : 1) * (e.scale || 1))); g(50, f(norm360(-(e.rot || 0))));
+        if (e.tag) { var tgs = M().primitives(doc, e).filter(function (q) { return q.tag; }), tg = tgs[tgs.length - 1]; if (tg) text(lay, e, tg.x, tg.y, tg.text, tg.h, 'center'); }
       } else prims(lay, e, M().primitives(doc, e));   // wall, dims, leader, hatch, symbols
     }
 

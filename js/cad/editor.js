@@ -533,6 +533,11 @@
         out.push(o);
       });
     }
+    // equipment tag (e.g. P-101) under a symbol or a block
+    if ((ent.type === 'sym' || ent.type === 'insert') && ent.tag) {
+      var tb = primBounds(out);
+      if (tb) out.push({ k: 'text', x: (tb.minX + tb.maxX) / 2, y: tb.maxY + 3.6 * n, text: String(ent.tag), h: 2.5, align: 'center', tag: true });
+    }
     return out;
   }
 

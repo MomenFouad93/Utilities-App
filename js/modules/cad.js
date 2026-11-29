@@ -502,7 +502,7 @@
     'cad.util.layersNone': 'طبقات الخدمات موجودة بالفعل.', 'cad.util.bom': 'قائمة المعدات والأطوال (CSV)', 'cad.util.bomNone': 'لا توجد معدات أو بلوكات في الرسم.',
     'cad.util.rooms': 'جدول الغرف والمساحات (CSV)', 'cad.util.roomsNone': 'لا توجد غرف (مستطيلات أو أشكال مغلقة على طبقة الجدران).',
     'cad.csv.item': 'البند', 'cad.csv.code': 'الكود', 'cad.csv.cat': 'الفئة', 'cad.csv.size': 'المقاس (مم)', 'cad.csv.layer': 'الطبقة', 'cad.csv.qty': 'العدد',
-    'cad.csv.runs': 'أطوال خطوط الخدمات', 'cad.csv.run': 'خط خدمة', 'cad.csv.lenM': 'الطول (م)', 'cad.csv.room': 'الغرفة', 'cad.csv.area': 'المساحة (م²)', 'cad.csv.perim': 'المحيط (م)', 'cad.csv.total': 'الإجمالي',
+    'cad.csv.runs': 'أطوال خطوط الخدمات', 'cad.csv.run': 'خط خدمة', 'cad.csv.lenM': 'الطول (م)', 'cad.csv.tags': 'الأكواد (Tags)', 'cad.prop.tag': 'كود المعدة (Tag) مثل P-101', 'cad.prop.note': 'وصف / Duty (مثل 50 m³/h @ 3 bar)', 'cad.csv.room': 'الغرفة', 'cad.csv.area': 'المساحة (م²)', 'cad.csv.perim': 'المحيط (م)', 'cad.csv.total': 'الإجمالي',
     'cad.cmd.keys': 'رسم: L خط، PL متعدد، REC مستطيل، C دائرة، A قوس، EL قطع ناقص، SPL منحنى، POL مضلع، SK حر، W جدار، T نص، MT نص متعدد، H تهشير. تعديل: M نقل، CO نسخ، RO تدوير، MI انعكاس، SC تكبير، S مط، O إزاحة، TR قص، EX مد، F تدوير ركن، CHA شطف، BR كسر، J دمج، AR مصفوفة، X تفكيك، MA نسخ خصائص، E حذف. بلوكات: B إنشاء، I إدراج، G تجميع، UG فك. أبعاد: DIM مائل، DLI أفقي/رأسي، DAN زاوي، DRA نصف قطر، DDI قطر، LE سهم. استعلام: DI مسافة، AA مساحة، LI خصائص، ID نقطة. عرض: Z ملاءمة، ZW نافذة. Ctrl+Z/Y تراجع/إعادة، Ctrl+C/V نسخ/لصق، Ctrl+A تحديد الكل. F3 التقاط، F8 Ortho، F9 شبكة، F10 زوايا. Enter أو مسافة أو كليك يمين = إنهاء، Esc = إلغاء، العجلة = تكبير، ضغط العجلة والسحب = تحريك.'
   });
   UA.addStrings('en', {
@@ -582,7 +582,7 @@
     'cad.util.layersNone': 'The service layers are already there.', 'cad.util.bom': 'Equipment and lengths (CSV)', 'cad.util.bomNone': 'No equipment or blocks in the drawing.',
     'cad.util.rooms': 'Room and area schedule (CSV)', 'cad.util.roomsNone': 'No rooms (rectangles or closed shapes on the walls layer).',
     'cad.csv.item': 'Item', 'cad.csv.code': 'Code', 'cad.csv.cat': 'Category', 'cad.csv.size': 'Size (mm)', 'cad.csv.layer': 'Layer', 'cad.csv.qty': 'Qty',
-    'cad.csv.runs': 'Service run lengths', 'cad.csv.run': 'Service run', 'cad.csv.lenM': 'Length (m)', 'cad.csv.room': 'Room', 'cad.csv.area': 'Area (m²)', 'cad.csv.perim': 'Perimeter (m)', 'cad.csv.total': 'Total',
+    'cad.csv.runs': 'Service run lengths', 'cad.csv.run': 'Service run', 'cad.csv.lenM': 'Length (m)', 'cad.csv.tags': 'Tags', 'cad.prop.tag': 'Equipment tag (e.g. P-101)', 'cad.prop.note': 'Description / duty (e.g. 50 m³/h @ 3 bar)', 'cad.csv.room': 'Room', 'cad.csv.area': 'Area (m²)', 'cad.csv.perim': 'Perimeter (m)', 'cad.csv.total': 'Total',
     'cad.cmd.keys': 'Draw: L line, PL polyline, REC rectangle, C circle, A arc, EL ellipse, SPL curve, POL polygon, SK freehand, W wall, T text, MT multiline text, H hatch. Modify: M move, CO copy, RO rotate, MI mirror, SC scale, S stretch, O offset, TR trim, EX extend, F fillet, CHA chamfer, BR break, J join, AR array, X explode, MA match properties, E erase. Blocks: B create, I insert, G group, UG ungroup. Dimensions: DIM aligned, DLI linear, DAN angular, DRA radius, DDI diameter, LE leader. Inquiry: DI distance, AA area, LI list, ID point. View: Z extents, ZW window. Ctrl+Z/Y undo/redo, Ctrl+C/V copy/paste, Ctrl+A select all. F3 osnap, F8 ortho, F9 grid, F10 polar. Enter, Space or right-click = finish, Esc = cancel, wheel = zoom, press the wheel and drag = pan.'
   });
 
@@ -1503,6 +1503,13 @@
       var e = ents[0];
       box.appendChild(UA.h('p', { class: 'mono' }, UA.t('cad.type.' + e.type)));
       function upd(patch) { apply(M.updateEntity(present(), e.id, patch)); }
+      if (e.type === 'sym' || e.type === 'insert') {
+        var tagF = textField(UA.t('cad.prop.tag'), e.tag || '', function (v) { upd({ tag: v.trim() || undefined }); });
+        tagF.input.classList.add('cad-prop-tag'); tagF.input.setAttribute('dir', 'auto');
+        var noteF = textField(UA.t('cad.prop.note'), e.note || '', function (v) { upd({ note: v.trim() || undefined }); });
+        noteF.input.classList.add('cad-prop-note'); noteF.input.setAttribute('dir', 'auto');
+        box.appendChild(tagF.node); box.appendChild(noteF.node);
+      }
       if (e.type === 'wall') {
         box.appendChild(numField(UA.t('cad.set.wallT'), 'mm', e.t === undefined ? 200 : e.t, function (v) { upd({ t: v }); }));
       } else if (e.type === 'text' || e.type === 'leader') {
@@ -1616,8 +1623,8 @@
     function exportBom() {
       var rows = UA.cad.report.bom(present(), UA.lang), runs = UA.cad.report.runLengths(present());
       if (!rows.length && !runs.length) { UA.toast(UA.t('cad.util.bomNone')); return; }
-      var table = [[UA.t('cad.csv.item'), UA.t('cad.csv.code'), UA.t('cad.csv.cat'), UA.t('cad.csv.size'), UA.t('cad.csv.layer'), UA.t('cad.csv.qty')]]
-        .concat(rows.map(function (r) { return [r.item, r.code, r.category, r.size, r.layer, r.count]; }));
+      var table = [[UA.t('cad.csv.item'), UA.t('cad.csv.code'), UA.t('cad.csv.cat'), UA.t('cad.csv.size'), UA.t('cad.csv.layer'), UA.t('cad.csv.qty'), UA.t('cad.csv.tags')]]
+        .concat(rows.map(function (r) { return [r.item, r.code, r.category, r.size, r.layer, r.count, (r.tags || []).join('; ')]; }));
       if (runs.length) table = table.concat([[]], [[UA.t('cad.csv.runs'), '', '', '', UA.t('cad.csv.layer'), UA.t('cad.csv.lenM')]],
         runs.map(function (r) { return [UA.t('cad.csv.run'), '', '', '', r.layer, r.length.toFixed(2)]; }));
       var csv = UA.cad.report.toCsv(table);

@@ -180,3 +180,17 @@ test('service run lengths per layer', () => {
   const r = UA.cad.report.runLengths(d);
   assert.equal(r.length, 1); assert.equal(r[0].layer, 'CHWS'); close(r[0].length, 8);
 });
+
+test('equipment tags: drawn under the symbol or block, listed in the equipment CSV, written to DXF', () => {
+  let d = M.createDoc();
+  d = M.addEntity(d, { type: 'sym', sym: 'pump', x: 0, y: 0, rot: 0, props: {}, layer: 'equipment', tag: 'P-101', note: '50 m3/h' }).doc;
+  d = M.addEntity(d, { type: 'sym', sym: 'pump', x: 3000, y: 0, rot: 0, props: {}, layer: 'equipment', tag: 'P-102' }).doc;
+  const t = M.primitives(d, d.entities[0]).find(p => p.k === 'text' && p.text === 'P-101');
+  assert.ok(t && t.y > 0, 'tag below the symbol');
+  const row = UA.cad.report.bom(d, 'en').find(r => r.code === 'pump');
+  assert.equal(row.count, 2);
+  assert.equal(JSON.stringify(row.tags), JSON.stringify(['P-101 (50 m3/h)', 'P-102']));
+  d = D.makeBlock(d, 'SKID', { x: 0, y: 0 }, [d.entities[0].id]).doc;
+  d = M.updateEntity(d, d.entities.find(e => e.type === 'insert').id, { tag: 'SK-01' });
+  assert.ok(X.exportDxf(d).includes('\r\nSK-01\r\n'));
+});

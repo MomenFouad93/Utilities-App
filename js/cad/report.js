@@ -38,7 +38,11 @@
   function bom(doc, lang) {
     var rows = {}, order = [];
     var en = lang === 'en';
-    function add(key, row, k) { if (!rows[key]) { rows[key] = row; order.push(key); } rows[key].count += (k || 1); }
+    function add(key, row, k, e) {
+      if (!rows[key]) { row.tags = []; rows[key] = row; order.push(key); }
+      rows[key].count += (k || 1);
+      if (e && e.tag) rows[key].tags.push(String(e.tag) + (e.note ? ' (' + e.note + ')' : ''));
+    }
     // symbols inside blocks count once per insert (nested blocks multiply)
     function walk(ents, k, depth) {
       ents.forEach(function (e) {
@@ -52,12 +56,12 @@
       var dd = e.props && e.props.d !== undefined ? e.props.d : (def && def.defaults.d !== undefined ? def.defaults.d : (def ? def.depth : ''));
       var size = w !== '' && dd !== '' ? Math.round(w) + ' x ' + Math.round(dd) : '';
       add('s:' + e.sym + ':' + size, { item: def ? (en ? def.name.en : def.name.ar) : e.sym, code: e.sym,
-        category: def ? def.category : '', size: size, layer: layerName(doc, e.layer), count: 0 }, k);
+        category: def ? def.category : '', size: size, layer: layerName(doc, e.layer), count: 0 }, k, k === 1 ? e : null);
     }
     doc.entities.forEach(function (e) {
-      if (e.type === 'sym') addSym(e, 1);
+      if (e.type === 'sym') addSym(e, 1);   // k === 1 at top level: its tag is listed
       else if (e.type === 'insert') {
-        add('b:' + e.block, { item: e.block, code: 'BLOCK', category: 'block', size: '', layer: layerName(doc, e.layer), count: 0 });
+        add('b:' + e.block, { item: e.block, code: 'BLOCK', category: 'block', size: '', layer: layerName(doc, e.layer), count: 0 }, 1, e);
         if (doc.blocks && doc.blocks[e.block]) walk(doc.blocks[e.block].entities, 1, 1);
       }
     });
