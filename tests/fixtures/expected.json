@@ -496,7 +496,7 @@
       "value": 72.1,
       "unit": "s",
       "tolerance_abs": 3,
-      "source": "Analytic: P-only time constant C/(Kp+UA) = 16.67 s, T = T_ss + 3.778 exp(-t/tau), band 0.05 K gives t = tau ln(75.6). Euler dt=1 s simulation enters the band at 71 s; tolerance 3 s. Not a SPEC number"
+      "source": "Analytic: P-only time constant C/(Kp+UA) = 16.67 s, T = T_ss + 3.778 exp(-t/tau), band 0.05 K gives t = tau ln(75.6). Euler dt=1 s simulation enters the band at 71 s (the engine gives 70 s, within tolerance); tolerance 3 s. Not a SPEC number"
     }
   },
   "exampleF": {
@@ -516,7 +516,7 @@
       "value": 596,
       "unit": "s",
       "tolerance_abs": 20,
-      "source": "Euler dt=1 s simulation of SPEC 5 v1.1 equations (PI, Kp=3, Ki=0.02, C=60, UA=0.6, V_dot_vent=0); tolerance is a numerical allowance, derived not from SPEC"
+      "source": "Euler dt=1 s simulation of SPEC 5 v1.1 equations (PI, Kp=3, Ki=0.02, C=60, UA=0.6, V_dot_vent=0); band_T = 0.5 K, band_RH = 5 % (as Example E); tolerance is a numerical allowance, derived not from SPEC"
     },
     "Q_cool_first_step": {
       "value": 18,

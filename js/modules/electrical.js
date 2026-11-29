@@ -315,6 +315,7 @@
             UA.h('span', { class: 'badge' + (vdL.pass ? '' : ' badge-error') },
               vdL.pass ? T('electrical.pass') : T('electrical.fail')),
             UA.h('span', { class: 'note' }, T('electrical.limit', { limit: vdL.limit_pct }))),
+          UA.h('p', { class: 'note' }, T('electrical.vdrop.loadNote')),
           UA.warnings(messages(vdL.warnings), 'warn'),
           UA.h('div', { class: 'elx-notes' },
             UA.h('h3', null, T('electrical.nc.title')),

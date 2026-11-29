@@ -17,7 +17,8 @@
     dt: 1, duration_h: 3
   };
 
-  // Example F: same as E, with Q_gain = 2 kW and Q_cool_max = 20 kW
+  // Example F: same as E, with Q_gain = 2 kW and Q_cool_max = 20 kW.
+  // Alarm bands are band_T = 0.5 K and band_RH = 5 %, as in E. The time-to-band result uses these values.
   var F_DATA = JSON.parse(JSON.stringify(E_DATA));
   F_DATA.Q_gain = 2;
   F_DATA.Q_cool_max = 20;

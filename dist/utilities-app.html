@@ -3279,7 +3279,8 @@ select.input { direction: inherit; }
     dt: 1, duration_h: 3
   };
 
-  // Example F: same as E, with Q_gain = 2 kW and Q_cool_max = 20 kW
+  // Example F: same as E, with Q_gain = 2 kW and Q_cool_max = 20 kW.
+  // Alarm bands are band_T = 0.5 K and band_RH = 5 %, as in E. The time-to-band result uses these values.
   var F_DATA = JSON.parse(JSON.stringify(E_DATA));
   F_DATA.Q_gain = 2;
   F_DATA.Q_cool_max = 20;
@@ -3702,6 +3703,7 @@ select.input { direction: inherit; }
     'cad.invalidSize': 'أدخل قيمة موجبة بالمليمتر',
     'cad.preview': 'معاينة اللوحة',
     'cad.pdfNote': 'ملف PDF بخطوط لاتينية فقط، وبيانات اللوحة بالإنجليزية. استخدم SVG للنص العربي.',
+    'cad.printNote': 'عند طباعة PDF اختر نسبة 100 % (بدون Fit to page)، وإلا يفقد الرسم مقياسه.',
     'cad.warn.contentExceeds': 'الرسم أكبر من منطقة الرسم عند 1:{scale}. استخدم ورقة أكبر أو مقياساً أصغر.',
     'cad.warn.scaleBarWide': 'شريط المقياس أعرض من منطقة الرسم.',
     'cad.pdf.nonLatin': 'تعذر كتابة بعض الحروف في PDF ({chars})، وأُبدلت بعلامات استفهام.',
@@ -3826,6 +3828,7 @@ select.input { direction: inherit; }
     'cad.invalidSize': 'Enter a positive value in mm',
     'cad.preview': 'Sheet preview',
     'cad.pdfNote': 'The PDF uses Latin text only, and its title block is in English. Use SVG for Arabic text.',
+    'cad.printNote': 'When printing the PDF, choose 100 % scale (no fit-to-page), or the drawing loses its scale.',
     'cad.warn.contentExceeds': 'The drawing is larger than the drawing area at 1:{scale}. Use a larger sheet or a smaller scale.',
     'cad.warn.scaleBarWide': 'The scale bar is wider than the drawing area.',
     'cad.pdf.nonLatin': 'Some characters cannot be written in PDF ({chars}) and were replaced with question marks.',
@@ -4686,6 +4689,7 @@ select.input { direction: inherit; }
           exWrap,
           UA.button(UA.t('cad.loadExample'), loadExample, 'ghost'),
           UA.h('label', { class: 'field' }, UA.h('span', { class: 'field-label' }, UA.t('cad.openJson')), st.fileInput),
+          UA.h('p', { class: 'note' }, UA.t('cad.printNote')),
           UA.h('div', { class: 'row' },
             UA.h('button', { type: 'button', class: 'btn btn-primary', 'data-selftest-skip': true, onclick: exportSvg }, UA.t('cad.exportSvg')),
             UA.h('button', { type: 'button', class: 'btn btn-primary', 'data-selftest-skip': true, onclick: exportPdf }, UA.t('cad.exportPdf')),
@@ -6402,6 +6406,7 @@ select.input { direction: inherit; }
             UA.h('span', { class: 'badge' + (vdL.pass ? '' : ' badge-error') },
               vdL.pass ? T('electrical.pass') : T('electrical.fail')),
             UA.h('span', { class: 'note' }, T('electrical.limit', { limit: vdL.limit_pct }))),
+          UA.h('p', { class: 'note' }, T('electrical.vdrop.loadNote')),
           UA.warnings(messages(vdL.warnings), 'warn'),
           UA.h('div', { class: 'elx-notes' },
             UA.h('h3', null, T('electrical.nc.title')),
@@ -6605,7 +6610,7 @@ select.input { direction: inherit; }
     'bms.r.Qcmax': 'أقصى Q_cool',
     'bms.r.Qhmax': 'أقصى Q_heat',
     'bms.r.sat': 'زمن التشبع عند حد التبريد',
-    'bms.r.tband': 'زمن الدخول إلى نطاق الضبط',
+    'bms.r.tband': 'زمن الدخول إلى نطاق إنذار الحرارة (band_T)',
     'bms.r.exc': 'أقصى تجاوز بعد دخول النطاق',
     'bms.r.Ec': 'طاقة التبريد',
     'bms.r.Eh': 'طاقة التسخين',
@@ -6688,7 +6693,7 @@ select.input { direction: inherit; }
     'bms.r.Qcmax': 'Peak Q_cool',
     'bms.r.Qhmax': 'Peak Q_heat',
     'bms.r.sat': 'Time at cooling cap',
-    'bms.r.tband': 'Time to enter setpoint band',
+    'bms.r.tband': 'Time to enter the temperature alarm band (band_T)',
     'bms.r.exc': 'Largest excursion after band entry',
     'bms.r.Ec': 'Cooling energy',
     'bms.r.Eh': 'Heating energy',
