@@ -182,7 +182,7 @@
 .cad-layer-add { display: flex; gap: 6px; }
 .cad-layer-add .input { flex: 1 1 auto; min-width: 0; }
 .cad-block-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 0; border-bottom: 1px dashed var(--rule); }
-.cad-block-name { font-weight: 700; }
+.cad-block-name { font-weight: 700; max-width: 140px; min-height: 30px; padding: 2px 6px; }
 .cad-te {
   position: absolute; z-index: 5; width: 260px; padding: 6px; background: #fff;
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 4px 14px rgba(0, 0, 0, .18);

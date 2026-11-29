@@ -72,3 +72,25 @@ keyboard. Phones: the drawing still works in a simplified way; calculations are 
 - 9.1 Command aliases for every new command (shown on buttons); Enter/Space repeat; Esc cancels.
 - 9.2 Ctrl+Z/Y, Ctrl+C/V (copy and paste inside the drawing with base point), Ctrl+A select all, Delete.
 - 9.3 F3, F8, F9, F10 work wherever focus is while the drawing is open.
+
+## Status (lead engineer, before independent QA) — 2026-11-29
+Browser run: /tmp/my-cad/acc.js (CDP, real mouse and keyboard events), 59/59 pass in English at 1366x900, 1366x768 and
+1920x1080 and in Arabic at 1366x768. Unit tests: 293/293. In-app self-test: passed (en, ar).
+
+| Line | Status | Evidence / limit |
+|---|---|---|
+| 1.1–1.4 | Pass | acc 1.1–1.5; at 1366x768 the canvas is 353 px high with the ribbon on screen, 520 px in focus mode |
+| 1.5 | Pass, changed | Focus mode leaves with the same button (Esc stays "cancel command", as in AutoCAD) |
+| 1.6 | Pass | acc 10.1–10.4: 3000 objects, 60 pointer moves and 20 wheel zooms measured |
+| 1.7 | Pass | rows scroll sideways on a phone, no page overflow |
+| 2.1–2.4 | Pass | acc 2.1–2.6; TEXT now asks for the text in place; hatch limit: no islands |
+| 3.1 | Pass | unit tests (line, pline, rect, circle, arc) + acc 3.1, 3.2 |
+| 3.2–3.7 | Pass | acc 3.3–3.12 |
+| 3.8 | Pass | v1.4 regression + one undo step per command (acc 2.6, 3.9) |
+| 4.1–4.6 | Pass | acc 4.1–4.7 incl. rename (4.3b) |
+| 5.1–5.4 | Pass | acc 5.1–5.4, unit tests for old files and sheet styles |
+| 6.1–6.2 | Pass | acc 6.1–6.8 |
+| 7.1 | Limited | Export checked by LibreOffice (renders all objects, Arabic text via \U+ escapes); not opened in AutoCAD here |
+| 7.2–7.3 | Pass | acc 7.2, unit tests (bulges, units, unknown types, name clash, 3000 lines) |
+| 8.1–8.4 | Pass | acc 8.0–8.4; 45 symbols |
+| 9.1–9.3 | Pass | acc 9.1–9.4, 3.6 (Ctrl+A) |

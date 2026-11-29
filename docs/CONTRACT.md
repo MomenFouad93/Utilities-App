@@ -48,7 +48,7 @@ Read this file and `docs/SPEC.md` before writing any code. Both are binding.
 | lead (Claude) | `index.html`, `css/app.css`, `js/core/*`, `js/modules/home.js`, `js/modules/qualification.js`, `js/examples/qualification.js`, `tests/load-engine.js`, `tests/v13-fixes.test.js`, `scripts/*`, `dist/*`, `README.md`, `docs/*` (except below), git |
 | calc-thermal | `js/calc/psychro.js`, `js/calc/loads.js`, `js/calc/refrig.js`, `js/calc/takeoff.js`, `js/modules/refrig.js`, `js/examples/refrig.js`, `tests/refrig.test.js`, `js/modules/psychro.js`, `js/modules/coldroom.js`, `js/modules/hvac.js`, `js/examples/psychro.js`, `js/examples/coldroom.js`, `js/examples/hvac.js`, `css/calc.css`, `tests/psychro.test.js`, `tests/loads.test.js` |
 | calc-power | `js/calc/electrical.js`, `js/calc/bms.js`, `js/modules/electrical.js`, `js/modules/bms.js`, `js/examples/electrical.js`, `js/examples/bms.js`, `css/power.css`, `tests/electrical.test.js`, `tests/bms.test.js` |
-| cad | `js/pdf/pdfwriter.js`, `js/cad/symbols.js`, `js/cad/editor.js`, `js/cad/draft.js`, `tests/draft.test.js`, `js/modules/cad.js`, `js/examples/cad.js`, `css/cad.css`, `tests/pdf.test.js`, `tests/cad.test.js` |
+| cad | `js/pdf/pdfwriter.js`, `js/cad/symbols.js`, `js/cad/editor.js`, `js/cad/draft.js`, `js/cad/dxf.js`, `js/cad/report.js`, `js/cad/commands.js`, `js/cad/canvas.js`, `tests/draft.test.js`, `tests/model-v15.test.js`, `tests/edit-v15.test.js`, `tests/dxf.test.js`, `tests/symbols-v15.test.js`, `js/modules/cad.js`, `js/examples/cad.js`, `css/cad.css`, `tests/pdf.test.js`, `tests/cad.test.js` |
 | rnd | `docs/benchmark.md` only |
 | consultant | `tests/fixtures/expected.json`, `tests/consultant.test.js`, `docs/consultant-review.md` only |
 | qa | `docs/qa-report.md` only |

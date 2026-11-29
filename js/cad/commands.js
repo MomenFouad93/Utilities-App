@@ -507,7 +507,7 @@
           UA.t('cad.lst.colour') + ': ' + (e.color || 'ByLayer'), UA.t('cad.lst.lt') + ': ' + (e.linetype || 'ByLayer') + ' (' + sty.linetype + ')'];
         D().properties(e).forEach(function (x) { parts.push(UA.t(x.key) + ': ' + UA.fmt(x.value, x.digits === undefined ? 0 : x.digits) + (x.unit ? ' ' + UA.unit(x.unit) : '')); });
         var a = D().areaOf(e);
-        if (a !== null && a !== undefined) parts.push(UA.t('cad.lst.area') + ': ' + UA.fmt(Math.abs(a) / 1e6, 3) + ' ' + UA.unit('m2'));
+        if (a !== null && a !== undefined && !D().properties(e).some(function (x) { return /area/i.test(x.key); })) parts.push(UA.t('cad.lst.area') + ': ' + UA.fmt(Math.abs(a) / 1e6, 3) + ' ' + UA.unit('m2'));
         if (e.group) parts.push(UA.t('cad.lst.group') + ': ' + e.group);
         ctx.log(parts.join(' · '));
       });

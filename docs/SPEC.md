@@ -1,6 +1,6 @@
 # Engineering spec: calculation basis
 
-Version 1.3. v1.1: consultant Phase 1 corrections (docs/consultant-review.md). v1.2: refrigeration section, panel take-off, negative-room notes (docs/reference-review.md). v1.3: requirements-review fixes (docs/requirements-review.md): warm-side condensation check, per-wall panel count, coil air density, heat pump and COP. Items are marked with the version that changed them.
+Version 1.5 (v1.4: drafting tools 8.2; v1.5: drawing workspace 8.3). v1.1: consultant Phase 1 corrections (docs/consultant-review.md). v1.2: refrigeration section, panel take-off, negative-room notes (docs/reference-review.md). v1.3: requirements-review fixes (docs/requirements-review.md): warm-side condensation check, per-wall panel count, coil air density, heat pump and COP. Items are marked with the version that changed them.
 
 Owner: lead engineer (Claude). Purpose: the single source of formulas, default
 values and example inputs. Implementation agents follow this file. The consultant
@@ -425,6 +425,54 @@ rectangles, polylines, curves, circles and arcs; offset works on lines, walls, r
 (not curves); mirror moves and turns symbols but cannot flip them (a door keeps its swing side).
 New entity types: circle {cx,cy,r}, arc {cx,cy,r,a1,a2} (model angles, swept a1 → a2 increasing), pline {pts, closed},
 spline {pts, closed}; new layer "draft" (general drafting). The file version stays 1, so older drawings still open.
+
+### 8.3 Drawing workspace, blocks, layers, DXF, utilities [v1.5]
+Files: js/cad/editor.js (model), js/cad/draft.js (geometry), js/cad/commands.js (command table), js/cad/canvas.js
+(renderer), js/cad/dxf.js (DXF), js/cad/report.js (service layers, BOM, room schedule). Acceptance list:
+docs/drawing-acceptance.md.
+
+Workspace (laptop, 960 px and wider): ribbon with tabs Home, Annotate, Insert, Utilities, View; canvas with the command
+history and command line under it; status bar with cursor X/Y (Y up), GRID F9, ORTHO F8, POLAR F10, OSNAP F3, current
+layer and scale; palettes on the side: Properties, Layers, Blocks, Drawing settings, Sheet, File. Focus mode hides the
+app bar. Phones keep the same controls in rows that scroll sideways.
+
+Model additions (file version stays 1; older files open): layers are a table `doc.layers{id: {name, color, linetype,
+lw, visible, locked}}`, the seven built-in layers cannot be deleted; linetypes CONTINUOUS, DASHED, HIDDEN, CENTER,
+PHANTOM, DOT, DASHDOT (dash lengths in paper mm); lineweights in mm. Every object may override colour, linetype and
+lineweight (ByLayer when absent) and may carry `group`. New types: ellipse {cx,cy,rx,ry,rot}, hatch {pts, pattern
+SOLID|ANSI31|ANSI37|DOTS, scale, angle}, insert {block, x, y, scale, rot}, dimlin {x1,y1,x2,y2,px,py,dir h|v},
+dimang {cx,cy,r,x1,y1,x2,y2}, dimrad {cx,cy,r,ang,dia}, leader {pts, text, h}. Blocks: `doc.blocks{name: {base,
+entities}}`, nested up to 8 levels. Text may hold several lines (\n).
+
+Commands added (alias): ellipse EL, multiline text MT, hatch H, extend EX, fillet F (R = radius, 0 = sharp corner),
+chamfer CHA (D = distance), break BR (Enter = at one point), join J, stretch S (crossing window), array AR (R
+rectangular: rows, columns, spacings; PO polar: centre, count, angle), match properties MA, block B (base point, name),
+insert I, group G, ungroup UG, linear dimension DLI (horizontal or vertical from the location), aligned DIM, angular
+DAN (two lines), radius DRA, diameter DDI, leader LE, AREA AA (points, or O for an object), LIST LI, ID, zoom window
+ZW, Ctrl+C / Ctrl+V (paste at a point), Ctrl+A. Trim TR now works on lines, polylines, rectangles, circles and arcs;
+explode X also explodes inserts, ellipses, curves, hatches and dimensions. TEXT T opens an in-place editor. Grips:
+with Select, drag (or click, then click) a grip to edit an endpoint, midpoint, corner, vertex, centre or radius.
+Each command is one undo step.
+
+Rendering: one SVG group per object, rebuilt only when the object, its style or the scale changes; pan and zoom change
+only the viewBox; pointer moves redraw only the overlay (requestAnimationFrame). Screen lineweight = lw mm x 4.4 px
+(minimum 1 px); screen dash = paper mm x 3 px.
+
+DXF (R12 ASCII, mm, $INSUNITS 4): export writes LTYPE and LAYER tables (colour as the nearest ACI), BLOCK/INSERT,
+LINE, POLYLINE (rectangles, ellipses, curves), CIRCLE, ARC, TEXT; dimensions, leaders, symbols and pattern hatches as
+lines and text; solid hatches as SOLID triangles. Non-ASCII text is written as \U+XXXX. Import reads LINE, LWPOLYLINE
+and POLYLINE (bulges become arc points), CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, SOLID, INSERT, BLOCK and the LAYER table;
+units from $INSUNITS (in, ft, mm, cm, m); other entities are counted and reported; a block name that is taken is
+renamed NAME_1 and its inserts follow. Y is negated both ways; a model arc a1 → a2 is the DXF arc from −a2 to −a1.
+
+Utilities: service layer set CHWS, CHWR, HWS, HWR, CA, PW, WFI, STEAM, COND, DRAIN, FIRE, POWER, LIGHTING, ELV (colour,
+linetype, lineweight); equipment list CSV (symbols by type and size, blocks by name, with counts); room and area
+schedule CSV (rectangles and closed polylines on the walls layer, named by the first text inside, area m² and
+perimeter m, total). CSV files carry a UTF-8 byte-order mark so Excel shows Arabic.
+
+Limits: hatch has no islands (pick the outer shape); fillet and chamfer work between two lines; DXF is R12 ASCII
+(no binary DXF, no DWG), checked with LibreOffice, not yet opened in AutoCAD itself; the PDF writes Latin text only
+(use SVG or DXF for Arabic).
 
 ### 8.1 Example G, CAD sheet
 Room 10,000 × 8,000 mm, wall thickness 200 mm, door 1,200 mm, cold room with 1 AHU and 1 drain,

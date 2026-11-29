@@ -453,7 +453,7 @@
     'cad.set.arrayH': 'المصفوفة', 'cad.set.arRows': 'صفوف', 'cad.set.arCols': 'أعمدة', 'cad.set.arDx': 'مسافة الأعمدة', 'cad.set.arDy': 'مسافة الصفوف',
     'cad.set.arN': 'عدد العناصر (دائرية)', 'cad.set.arAng': 'زاوية الملء', 'cad.set.archH': 'جدران وأبواب', 'cad.set.insScale': 'مقياس الإدراج', 'cad.set.insRot': 'زاوية الإدراج',
     'cad.cmd.word': 'الأمر: {c}',
-    'cad.te.label': 'النص', 'cad.te.ok': 'وضع النص', 'cad.te.hint': 'Enter سطر جديد · Ctrl+Enter وضع · Esc إلغاء',
+    'cad.te.hint1': 'Enter وضع النص · Esc إلغاء', 'cad.blk.rename': 'اسم البلوك (للتغيير)', 'cad.te.label': 'النص', 'cad.te.ok': 'وضع النص', 'cad.te.hint': 'Enter سطر جديد · Ctrl+Enter وضع · Esc إلغاء',
     'cad.p.elC': 'مركز القطع الناقص:', 'cad.p.elAxis': 'نهاية المحور الأول:', 'cad.p.elOther': 'المحور الثاني: اضغط أو اكتب المسافة.',
     'cad.p.mtext': 'اضغط مكان النص، ثم اكتب.', 'cad.p.hatch': 'اضغط داخل شكل مغلق (أو على حدّه) لتهشيره بنمط {pat}. Enter إنهاء.',
     'cad.p.extend': 'اضغط قرب طرف الخط أو القوس المراد مدّه لأقرب حد.',
@@ -528,7 +528,7 @@
     'cad.set.arrayH': 'Array', 'cad.set.arRows': 'Rows', 'cad.set.arCols': 'Columns', 'cad.set.arDx': 'Column spacing', 'cad.set.arDy': 'Row spacing',
     'cad.set.arN': 'Items (polar)', 'cad.set.arAng': 'Angle to fill', 'cad.set.archH': 'Walls and doors', 'cad.set.insScale': 'Insert scale', 'cad.set.insRot': 'Insert angle',
     'cad.cmd.word': 'Command: {c}',
-    'cad.te.label': 'Text', 'cad.te.ok': 'Place text', 'cad.te.hint': 'Enter new line · Ctrl+Enter place · Esc cancel',
+    'cad.te.hint1': 'Enter places the text · Esc cancels', 'cad.blk.rename': 'Block name (edit to rename)', 'cad.te.label': 'Text', 'cad.te.ok': 'Place text', 'cad.te.hint': 'Enter new line · Ctrl+Enter place · Esc cancel',
     'cad.p.elC': 'Centre of the ellipse:', 'cad.p.elAxis': 'End of the first axis:', 'cad.p.elOther': 'Other axis: click or type the distance.',
     'cad.p.mtext': 'Click where the text goes, then type.', 'cad.p.hatch': 'Click inside a closed shape (or on its edge) to hatch it with {pat}. Enter to finish.',
     'cad.p.extend': 'Click near the end of the line or arc to extend to the nearest boundary.',
@@ -717,7 +717,9 @@
     }
     UA.cad.layerLabel = layerLabel;
     function ltLabel(k) { return k === 'BYLAYER' ? UA.t('cad.prop.byLayer') : k.charAt(0) + k.slice(1).toLowerCase(); }
-    function renderStatusLayer() { if (st.statusLayer) st.statusLayer.textContent = UA.t('cad.status.layer', { l: layerLabel(curLayer()) }); }
+    function renderStatusLayer() {
+      if (st.statusLayer) st.statusLayer.textContent = UA.t('cad.status.layer', { l: layerLabel(curLayer()) }) + '  ·  1:' + present().sheet.scale;
+    }
     function isPointCmd(n) { return POINT_CMDS.indexOf(n) >= 0; }
     function isSelCmd(n) { return SEL_CMDS.indexOf(n) >= 0; }
 
@@ -850,7 +852,7 @@
     }
 
     // In-place text editor (MTEXT, leader text, editing a text object): Ctrl+Enter or OK places it, Esc cancels.
-    function openTextEditor(p, text, done) {
+    function openTextEditor(p, text, done, single) {
       closeTextEditor();
       var r = svgRect(), v = st.view, s = Math.min(r.width / v.w, r.height / v.h);
       var ox = (r.width - v.w * s) / 2 + (p.x - v.x) * s, oy = (r.height - v.h * s) / 2 + (p.y - v.y) * s;
@@ -862,9 +864,9 @@
         ta, UA.h('div', { class: 'row' },
           UA.h('button', { type: 'button', class: 'btn btn-primary cad-te-ok', onclick: function () { finish(true); } }, UA.t('cad.te.ok')),
           UA.h('button', { type: 'button', class: 'btn btn-ghost cad-te-cancel', onclick: function () { finish(false); } }, UA.t('cad.cmd.esc')),
-          UA.h('span', { class: 'note' }, UA.t('cad.te.hint'))));
+          UA.h('span', { class: 'note' }, UA.t(single ? 'cad.te.hint1' : 'cad.te.hint'))));
       ta.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ev.stopPropagation(); finish(true); }
+        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || single)) { ev.preventDefault(); ev.stopPropagation(); finish(true); }
         else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
         ev.stopPropagation();
       });
@@ -1064,6 +1066,7 @@
       var text = UA.t('cad.msg.measure', { d: UA.fmt(m.dist, 0), dx: UA.fmt(m.dx, 0), dy: UA.fmt(m.dy, 0), a: UA.fmt(m.angle, 1) });
       st.lastMsg = text;
       st.cmdMsg.textContent = text;
+      log(text);
       UA.toast(text);
     }
 
@@ -1718,7 +1721,13 @@
         return;
       }
       if (t === 'door' || t === 'window') { placeAsset(t, p); return; }
-      if (t === 'text') { addEnt({ type: 'text', x: p.x, y: p.y, text: st.set.text || 'Text', h: st.set.textH }); return; }
+      if (t === 'text') {
+        var tp = { x: p.x, y: p.y };
+        openTextEditor(tp, st.set.text && st.set.text !== 'Text' ? st.set.text : '', function (v) {
+          if (v && v.trim()) { st.set.text = v; addEnt({ type: 'text', x: tp.x, y: tp.y, text: v, h: st.set.textH }); }
+        }, true);
+        return;
+      }
       if (t === 'sym') { if (st.sym) placeSym(st.sym, p); return; }
       if (t === 'sketch') { st.sketch = [[p.x, p.y]]; st.drag = { mode: 'sketch' }; return; }
       if (c && isPointCmd(c.name)) { feedPoint({ x: p.x, y: p.y }); st.drag = { mode: 'draw' }; return; }
@@ -2336,8 +2345,21 @@
           }, 'ghost');
           del.disabled = !!used[nm];
           del.setAttribute('aria-label', UA.t('cad.blk.delete') + ' ' + nm);
+          var nmIn = UA.h('input', { type: 'text', class: 'input cad-block-name mono', value: nm, 'aria-label': UA.t('cad.blk.rename') });
+          nmIn.addEventListener('change', function () {
+            var to = D.cleanBlockName ? D.cleanBlockName(nmIn.value) : nmIn.value.trim();
+            var cur = present();
+            if (!to || to === nm) { nmIn.value = nm; return; }
+            if (cur.blocks[to]) { nmIn.value = nm; UA.toast(UA.t('cad.err.blockExists', { name: to })); return; }
+            var next = M.cloneDoc(cur), fix = function (e) { if (e.type === 'insert' && e.block === nm) e.block = to; };
+            next.blocks[to] = next.blocks[nm]; delete next.blocks[nm];
+            next.entities.forEach(fix);
+            Object.keys(next.blocks).forEach(function (b) { next.blocks[b].entities.forEach(fix); });
+            if (st.set.lastBlock === nm) st.set.lastBlock = to;
+            apply(next);
+          });
           box.appendChild(UA.h('div', { class: 'cad-block-row', 'data-block': nm },
-            UA.h('span', { class: 'cad-block-name mono' }, nm),
+            nmIn,
             UA.h('span', { class: 'note' }, UA.t('cad.blk.count', { n: used[nm] || 0, k: d.blocks[nm].entities.length })),
             UA.button(UA.t('cad.tool.insert'), function () { st.set.insertName = nm; st.set.insertDirect = true; startCmd('insert'); focusCanvas(); }, 'ghost'),
             del));
