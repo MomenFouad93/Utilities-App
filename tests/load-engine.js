@@ -25,6 +25,7 @@ const DEFAULT_FILES = [
   'js/cad/dxf.js',
   'js/cad/report.js',
   'js/cad/commands.js',
+  'js/cad/pdfimport.js',
 ];
 
 module.exports = function loadEngine(files) {

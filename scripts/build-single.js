@@ -26,6 +26,13 @@ html = html.replace(/<script\s+src="([^"]+)"\s*><\/script>/g, (m, src) => {
   return '<script>\n/* ' + src + ' */\n' + js.replace(/<\/script/gi, '<\\/script') + '\n</script>';
 });
 
+// Vendored libraries loaded on demand (pdf.js): inlined as text, started from a blob URL when needed.
+html = html.replace(/<script\s+type="text\/plain"\s+data-vendor="([^"]+)"\s+data-src="([^"]+)"\s*><\/script>/g, (m, name, src) => {
+  const js = fs.readFileSync(path.join(root, src), 'utf8');
+  return '<script type="text/plain" data-vendor="' + name + '" data-src="' + src + '">' +
+    js.replace(/<\/script/gi, '<\\/script').replace(/<!--/g, '<\\!--') + '</script>';
+});
+
 // Any remaining external reference is a failure. The single file must not depend on the network.
 const external = html.match(/(?:src|href)="(https?:|\/\/)[^"]*"/g);
 if (external) {

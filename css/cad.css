@@ -244,3 +244,11 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   .cad-pipe-opts { flex: 0 0 auto; }
   .cad-work.cad-ws, .cad-ws > * { min-width: 0; max-width: 100%; }
 }
+.cad-pdf {
+  position: absolute; z-index: 6; top: 12px; inset-inline-start: 12px; width: min(420px, calc(100% - 24px)); padding: 10px 12px;
+  background: #fff; border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 6px 18px rgba(0, 0, 0, .2);
+}
+.cad-pdf .cad-pdf-name { margin: 2px 0 6px; font-size: 12px; word-break: break-all; }
+.cad-pdf-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.cad-pdf .row { gap: 6px; }
+.cad-pdf-status { margin: 8px 0 0; font-size: 12px; }

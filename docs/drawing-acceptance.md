@@ -95,6 +95,7 @@ keyboard events, en and ar, 1366x768, 1366x900, 1920x1080), the independent revi
 | 7.1 | Limited | DXF R12 checked with LibreOffice; not opened in AutoCAD here. Arabic layer and block names become LAYER_1, BLOCK_1 (R12 rule); Arabic text is kept |
 | 7.2 | Pass, note | also DIMENSION pictures, HATCH, SPLINE, mirrored blocks, paper space skipped; checked on written test files, not yet on a file from the owner's AutoCAD; rotated text comes in unrotated |
 | 7.3 | Pass | |
+| 7.4 (added 2026-11-29 evening) | Pass, limits | Open drawing: DXF, PDF (as objects or as image, chosen page and scale), images; DWG explained (save as DXF). Checked with a LibreOffice PDF and the app's own PDF, in index.html and the single file |
 | 8.1–8.4 | Pass | plus: service line tool (tag + flow arrows), run lengths, equipment tags and duty, symbols inside blocks counted, named rooms on any layer, image underlay with scale calibration |
 | 9.1–9.3 | Pass | shortcuts also work while the command line has focus; perpendicular, tangent and nearest snaps added |
 

@@ -434,7 +434,19 @@
     'cad.tool.stretch': 'مط', 'cad.tool.extend': 'مد', 'cad.tool.fillet': 'تدوير ركن', 'cad.tool.chamfer': 'شطف ركن', 'cad.tool.break': 'كسر',
     'cad.tool.join': 'دمج', 'cad.tool.array': 'مصفوفة', 'cad.tool.matchprop': 'نسخ الخصائص', 'cad.tool.block': 'إنشاء بلوك',
     'cad.tool.insert': 'إدراج بلوك', 'cad.tool.group': 'تجميع', 'cad.tool.ungroup': 'فك التجميع', 'cad.tool.fit': 'ملاءمة الرسم',
-    'cad.tool.zoomw': 'تكبير نافذة', 'cad.grp.under': 'صورة للتتبع', 'cad.under.add': 'إدراج صورة', 'cad.tool.ucal': 'معايرة المقياس', 'cad.tool.umove': 'نقل الصورة',
+    'cad.tool.zoomw': 'تكبير نافذة', 'cad.grp.open': 'فتح رسمة', 'cad.open.btn': 'فتح رسمة', 'cad.open.img': 'صورة',
+    'cad.open.title': 'افتح ملف DXF أو PDF أو صورة. ملف DWG: احفظه DXF أولاً.',
+    'cad.open.dwg': 'ملف DWG صيغة مغلقة خاصة بأوتوكاد ولا يمكن قراءتها داخل المتصفح. احفظه DXF ثم افتحه هنا: من أوتوكاد SAVEAS ← AutoCAD 2000/LT2000 DXF أو أي إصدار DXF، أو مجاناً ببرنامج ODA File Converter (يحوّل DWG إلى DXF دفعة واحدة)، أو LibreCAD (افتح DWG واحفظه DXF).',
+    'cad.open.unknown': 'نوع الملف غير مدعوم: {name}. الأنواع: DXF أو PDF أو صورة (PNG/JPG).',
+    'cad.pdf.title': 'فتح ملف PDF', 'cad.pdf.loading': 'جاري قراءة الملف...', 'cad.pdf.reading': 'جاري تحويل الصفحة...',
+    'cad.pdf.page': 'الصفحة', 'cad.pdf.scale': 'مقياس الرسم في الملف',
+    'cad.pdf.hint': 'عدد الصفحات {n}. «كعناصر رسم» يحول خطوط الملف ونصوصه لعناصر تقدر تعدلها وتقيس عليها (لملفات PDF المُصدَّرة من أوتوكاد). «كصورة للتتبع» يضع الصفحة تحت الرسم (مناسب للمسح الضوئي). اكتب مقياس الرسمة الأصلي لتظهر بمقاسها الحقيقي.',
+    'cad.pdf.asObjects': 'كعناصر رسم', 'cad.pdf.asImage': 'كصورة للتتبع',
+    'cad.pdf.bad': 'تعذرت قراءة ملف PDF (قد يكون تالفاً أو محمياً بكلمة سر).', 'cad.pdf.noLib': 'تعذر تحميل قارئ PDF المدمج.',
+    'cad.pdf.empty': 'لا توجد خطوط أو نصوص في هذه الصفحة.', 'cad.pdf.scanned': 'هذه الصفحة صورة ممسوحة بلا خطوط: استخدم «كصورة للتتبع».',
+    'cad.pdf.done': 'تم إدراج {n} عنصر من PDF ({p} خط، {f} تعبئة، {t} نص) على الطبقة «{layer}» بمقياس 1:{s}',
+    'cad.pdf.capped': 'الصفحة كبيرة جداً؛ تم إدراج أول {n} عنصر فقط.', 'cad.pdf.hasImages': 'في الصفحة {n} صورة لم تُحوَّل؛ لرؤيتها استخدم «كصورة للتتبع».',
+    'cad.pdf.imgDone': 'تم وضع الصفحة كصورة تحت الرسم بمقياس 1:{s}. للتصحيح استخدم «معايرة المقياس».', 'cad.grp.under': 'صورة للتتبع', 'cad.under.add': 'إدراج صورة', 'cad.tool.ucal': 'معايرة المقياس', 'cad.tool.umove': 'نقل الصورة',
     'cad.under.opacity': 'شفافية الصورة', 'cad.under.remove': 'إزالة الصورة', 'cad.under.bad': 'الملف ليس صورة (PNG أو JPG).',
     'cad.under.done': 'تم إدراج الصورة تحت الرسم. استخدم «معايرة المقياس»: اضغط نقطتين على بعد معروف في الصورة واكتب طوله الحقيقي.',
     'cad.under.noKeep': 'الصورة كبيرة على الحفظ التلقائي؛ ستظهر حتى تغلق الصفحة. احفظ المشروع (JSON) للاحتفاظ بها.',
@@ -515,7 +527,19 @@
     'cad.tool.stretch': 'Stretch', 'cad.tool.extend': 'Extend', 'cad.tool.fillet': 'Fillet', 'cad.tool.chamfer': 'Chamfer', 'cad.tool.break': 'Break',
     'cad.tool.join': 'Join', 'cad.tool.array': 'Array', 'cad.tool.matchprop': 'Match prop.', 'cad.tool.block': 'Create block',
     'cad.tool.insert': 'Insert block', 'cad.tool.group': 'Group', 'cad.tool.ungroup': 'Ungroup', 'cad.tool.fit': 'Zoom extents',
-    'cad.tool.zoomw': 'Zoom window', 'cad.grp.under': 'Image to trace', 'cad.under.add': 'Insert image', 'cad.tool.ucal': 'Calibrate scale', 'cad.tool.umove': 'Move image',
+    'cad.tool.zoomw': 'Zoom window', 'cad.grp.open': 'Open drawing', 'cad.open.btn': 'Open drawing', 'cad.open.img': 'image',
+    'cad.open.title': 'Open a DXF, PDF or image file. DWG: save it as DXF first.',
+    'cad.open.dwg': 'DWG is AutoCAD\'s closed format and cannot be read in the browser. Save it as DXF, then open it here: in AutoCAD use SAVEAS and pick a DXF version; free: ODA File Converter (converts DWG to DXF in one go) or LibreCAD (open the DWG, save as DXF).',
+    'cad.open.unknown': 'File type not supported: {name}. Use DXF, PDF or an image (PNG/JPG).',
+    'cad.pdf.title': 'Open a PDF', 'cad.pdf.loading': 'Reading the file...', 'cad.pdf.reading': 'Converting the page...',
+    'cad.pdf.page': 'Page', 'cad.pdf.scale': 'Drawing scale in the file',
+    'cad.pdf.hint': '{n} page(s). "As drawing objects" turns the lines and text of the file into objects you can edit and measure (for PDFs exported from CAD). "As image to trace" puts the page under the drawing (for scans). Type the scale of the original drawing so it comes in at real size.',
+    'cad.pdf.asObjects': 'As drawing objects', 'cad.pdf.asImage': 'As image to trace',
+    'cad.pdf.bad': 'The PDF could not be read (damaged or password protected).', 'cad.pdf.noLib': 'The built-in PDF reader could not be loaded.',
+    'cad.pdf.empty': 'No lines or text on this page.', 'cad.pdf.scanned': 'This page is a scanned image without lines: use "As image to trace".',
+    'cad.pdf.done': '{n} objects from the PDF ({p} lines, {f} fills, {t} texts) on layer "{layer}" at 1:{s}',
+    'cad.pdf.capped': 'The page is very large; only the first {n} objects were brought in.', 'cad.pdf.hasImages': 'The page holds {n} image(s) that were not converted; use "As image to trace" to see them.',
+    'cad.pdf.imgDone': 'Page placed as an image under the drawing at 1:{s}. To correct it, use Calibrate scale.', 'cad.grp.under': 'Image to trace', 'cad.under.add': 'Insert image', 'cad.tool.ucal': 'Calibrate scale', 'cad.tool.umove': 'Move image',
     'cad.under.opacity': 'Image opacity', 'cad.under.remove': 'Remove image', 'cad.under.bad': 'The file is not an image (PNG or JPG).',
     'cad.under.done': 'Image placed under the drawing. Use Calibrate scale: click two points a known distance apart on the image and type the real length.',
     'cad.under.noKeep': 'The image is too large for the autosave; it stays until you close the page. Save the project (JSON) to keep it.',
@@ -706,7 +730,7 @@
       if (canMerge) st.hist = { present: next, past: st.hist.past, future: [], limit: st.hist.limit };
       else st.hist = M.commit(st.hist, next);
       st.openStep = { cmd: st.cmd, len: st.hist.past.length, doc: st.hist.present };
-      st.stickyWarn = null;
+      st.stickyWarn = null; st.stickyErr = null;
       selFilter();
       persist();
       renderAll();
@@ -1599,6 +1623,89 @@
       rd.readAsDataURL(f);
     }
 
+    /* ---------- open a drawing file: DXF, PDF (objects or image), image; DWG explained ---------- */
+    function openDrawingFile(f) {
+      if (!f) return;
+      var ext = (String(f.name).match(/\.([a-z0-9]+)$/i) || [])[1];
+      ext = ext ? ext.toLowerCase() : '';
+      if (ext === 'dxf') { importDxfFile(f); return; }
+      if (ext === 'dwg') { showErrors([UA.t('cad.open.dwg')]); log('! ' + UA.t('cad.open.dwg')); return; }
+      if (ext === 'pdf' || f.type === 'application/pdf') { openPdf(f); return; }
+      if (/^image\//.test(f.type) || /^(png|jpe?g|webp|gif|bmp)$/.test(ext)) { importUnderlay(f); return; }
+      showErrors([UA.t('cad.open.unknown', { name: f.name })]);
+    }
+    function closePdfDialog() { if (st.pdfBox && st.pdfBox.parentNode) st.pdfBox.parentNode.removeChild(st.pdfBox); st.pdfBox = null; }
+    function openPdf(f) {
+      closePdfDialog();
+      var status = UA.h('p', { class: 'note cad-pdf-status', role: 'status' }, UA.t('cad.pdf.loading'));
+      var box = UA.h('div', { class: 'cad-pdf', role: 'dialog', 'aria-label': UA.t('cad.pdf.title') },
+        UA.h('strong', null, UA.t('cad.pdf.title')), UA.h('p', { class: 'mono cad-pdf-name' }, f.name), status);
+      st.pdfBox = box;
+      st.canvasWrap.appendChild(box);
+      var rd = new FileReader();
+      rd.onerror = function () { status.textContent = UA.t('cad.pdf.bad'); };
+      rd.onload = function () {
+        UA.cad.pdfimp.open(rd.result).then(function (pdf) {
+          if (st.pdfBox !== box) return;
+          box.removeChild(status);
+          var pageSel = UA.h('select', { class: 'input cad-pdf-page', 'aria-label': UA.t('cad.pdf.page') });
+          for (var i = 1; i <= pdf.numPages; i++) pageSel.appendChild(UA.h('option', { value: String(i) }, String(i)));
+          var scaleIn = UA.h('input', { type: 'text', inputmode: 'numeric', class: 'input cad-pdf-scale', value: String(present().sheet.scale), 'aria-label': UA.t('cad.pdf.scale') });
+          var msg = UA.h('p', { class: 'note cad-pdf-status', role: 'status' }, UA.t('cad.pdf.hint', { n: pdf.numPages }));
+          function opts() {
+            var n = Math.round(UA.num(scaleIn.value));
+            if (!isFinite(n) || n < 1) { msg.textContent = UA.t('cad.invalidScale'); return null; }
+            return { page: Number(pageSel.value), n: n };
+          }
+          function busy(on) { Array.prototype.forEach.call(box.querySelectorAll('button,select,input'), function (b) { b.disabled = on; }); }
+          var bObj = UA.h('button', { type: 'button', class: 'btn btn-primary cad-pdf-objects', onclick: function () {
+            var o = opts(); if (!o) return;
+            busy(true); msg.textContent = UA.t('cad.pdf.reading');
+            var base = String(f.name).replace(/\.pdf$/i, '').slice(0, 30), lname = 'PDF ' + base + (pdf.numPages > 1 ? ' p' + o.page : '');
+            var d0 = present(), k = 1;
+            while (M.addLayer(d0, k === 1 ? lname : lname + ' (' + k + ')', {}).error) k++;
+            var la = M.addLayer(d0, k === 1 ? lname : lname + ' (' + k + ')', { color: '#2b2b2b' });
+            UA.cad.pdfimp.pageObjects(pdf, o.page, o.n, la.id).then(function (r) {
+              busy(false);
+              if (!r.ents.length) { msg.textContent = UA.t(r.stats.images ? 'cad.pdf.scanned' : 'cad.pdf.empty'); return; }
+              st.sel = [];
+              apply(la.doc);
+              edit(null, r.ents, null, true);
+              closePdfDialog();
+              fitView();
+              var note = UA.t('cad.pdf.done', { n: r.ents.length, p: r.stats.paths, f: r.stats.fills, t: r.stats.texts, layer: lname, s: o.n });
+              log(note); UA.toast(note);
+              var warn = [];
+              if (r.stats.capped) warn.push(UA.t('cad.pdf.capped', { n: r.ents.length }));
+              if (r.stats.images) warn.push(UA.t('cad.pdf.hasImages', { n: r.stats.images }));
+              if (warn.length) showWarnings(warn);
+            }).catch(function () { busy(false); msg.textContent = UA.t('cad.pdf.bad'); });
+          } }, UA.t('cad.pdf.asObjects'));
+          var bImg = UA.h('button', { type: 'button', class: 'btn cad-pdf-image', onclick: function () {
+            var o = opts(); if (!o) return;
+            busy(true); msg.textContent = UA.t('cad.pdf.reading');
+            UA.cad.pdfimp.pageImage(pdf, o.page, o.n, 3600).then(function (r) {
+              closePdfDialog();
+              setUnderlay({ src: r.src, x: 0, y: 0, w: r.wMm, h: r.hMm, opacity: 0.6 });
+              zoomBox({ x: 0, y: 0 }, { x: r.wMm, y: r.hMm });
+              log(UA.t('cad.pdf.imgDone', { s: o.n })); UA.toast(UA.t('cad.pdf.imgDone', { s: o.n }));
+            }).catch(function () { busy(false); msg.textContent = UA.t('cad.pdf.bad'); });
+          } }, UA.t('cad.pdf.asImage'));
+          box.appendChild(UA.h('div', { class: 'cad-pdf-row' },
+            UA.h('label', { class: 'field' }, UA.h('span', { class: 'field-label' }, UA.t('cad.pdf.page')), pageSel),
+            UA.h('label', { class: 'field' }, UA.h('span', { class: 'field-label' }, UA.t('cad.pdf.scale')),
+              UA.h('span', { class: 'field-row' }, UA.h('span', { class: 'unit' }, '1:'), scaleIn))));
+          box.appendChild(UA.h('div', { class: 'row' }, bObj, bImg,
+            UA.h('button', { type: 'button', class: 'btn btn-ghost cad-pdf-cancel', onclick: closePdfDialog }, UA.t('cad.cmd.esc'))));
+          box.appendChild(msg);
+        }).catch(function (err) {
+          status.textContent = UA.t(/missing|load/.test(String(err && err.message)) ? 'cad.pdf.noLib' : 'cad.pdf.bad');
+          box.appendChild(UA.h('button', { type: 'button', class: 'btn btn-ghost cad-pdf-cancel', onclick: closePdfDialog }, UA.t('cad.cmd.esc')));
+        });
+      };
+      rd.readAsArrayBuffer(f);
+    }
+
     /* ---------- DXF and utilities reports ---------- */
     function exportDxf() {
       var doc = present();
@@ -1664,6 +1771,7 @@
       st.sheetBox.innerHTML = svgText;
       st.warnBox.innerHTML = '';
       var list = msgs(sheet.warnings).concat(st.stickyWarn || []);
+      if (st.stickyErr && st.stickyErr.length) st.warnBox.appendChild(UA.warnings(st.stickyErr, 'error'));
       if (list.length) st.warnBox.appendChild(UA.warnings(list, 'warn'));
     }
 
@@ -1801,6 +1909,7 @@
       if (list.length) st.warnBox.appendChild(UA.warnings(list, 'warn'));
     }
     function showErrors(list) {
+      st.stickyErr = list.slice();
       st.warnBox.innerHTML = '';
       if (list.length) st.warnBox.appendChild(UA.warnings(list, 'error'));
     }
@@ -2152,6 +2261,8 @@
       });
       return UA.h('div', { class: 'cad-pal-group' }, UA.h('h3', null, UA.t('cad.palette.' + cat)), strip);
     }
+    st.openInput = UA.h('input', { type: 'file', accept: '.dxf,.dwg,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp', class: 'cad-file-hidden cad-open-file', 'aria-label': UA.t('cad.open.btn') });
+    st.openInput.addEventListener('change', function () { openDrawingFile(st.openInput.files && st.openInput.files[0]); st.openInput.value = ''; });
     st.underInput = UA.h('input', { type: 'file', accept: 'image/*', class: 'cad-file-hidden', 'aria-label': UA.t('cad.under.add') });
     st.underInput.addEventListener('change', function () { importUnderlay(st.underInput.files && st.underInput.files[0]); st.underInput.value = ''; });
     st.dxfInput = UA.h('input', { type: 'file', accept: '.dxf', class: 'cad-file-hidden', 'aria-label': UA.t('cad.dxf.import') });
@@ -2162,7 +2273,10 @@
           'fillet', 'chamfer', 'break', 'join', 'array', 'explode', 'matchprop', 'delete'])],
       annotate: [group('cad.grp.text', ['text', 'mtext', 'leader']), group('cad.grp.dims', ['dim', 'dimlin', 'dimang', 'dimrad', 'dimdia']),
         group('cad.grp.hatch', ['hatch']), group('cad.grp.inquiry', ['measure', 'area', 'list', 'id'])],
-      insert: [group('cad.grp.blocks', ['block', 'insert', 'group', 'ungroup']),
+      insert: [UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.open')),
+          UA.h('button', { type: 'button', class: 'btn btn-primary cad-tool', 'data-act': 'open-drawing', title: UA.t('cad.open.title'), onclick: function () { st.openInput.click(); } }, UA.t('cad.open.btn')),
+          st.openInput),
+        group('cad.grp.blocks', ['block', 'insert', 'group', 'ungroup']),
         UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.dxf')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-import', onclick: function () { st.dxfInput.click(); } }, UA.t('cad.dxf.import')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-export', 'data-selftest-skip': true, onclick: exportDxf }, UA.t('cad.dxf.export')),
@@ -2640,6 +2754,7 @@
           exWrap,
           UA.button(UA.t('cad.loadExample'), loadExample, 'ghost'),
           UA.h('label', { class: 'field' }, UA.h('span', { class: 'field-label' }, UA.t('cad.openJson')), st.fileInput),
+          UA.h('button', { type: 'button', class: 'btn', 'data-act': 'open-drawing-2', onclick: function () { st.openInput.click(); } }, UA.t('cad.open.btn') + ' (DXF / PDF / ' + UA.t('cad.open.img') + ')'),
           UA.h('p', { class: 'note' }, UA.t('cad.printNote')),
           UA.h('div', { class: 'row' },
             UA.h('button', { type: 'button', class: 'btn btn-primary', 'data-selftest-skip': true, onclick: exportSvg }, UA.t('cad.exportSvg')),

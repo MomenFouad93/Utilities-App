@@ -470,6 +470,16 @@ linetype, lineweight); equipment list CSV (symbols by type and size, blocks by n
 schedule CSV (rectangles and closed polylines on the walls layer, named by the first text inside, area m² and
 perimeter m, total). CSV files carry a UTF-8 byte-order mark so Excel shows Arabic.
 
+Open drawing (Insert tab, also in File): one button for DXF (as above), PDF and images. PDF uses Mozilla pdf.js 3.2.146
+(vendor/pdfjs, Apache 2.0), loaded only when a PDF is opened; the single file inlines it and starts it from a blob URL,
+in the page (no separate worker), so it works from file:// and offline. A PDF page comes in either as drawing objects
+(stroked paths → lines and polylines, Bézier curves in 8 steps, fills → solid hatches, dashed strokes → DASHED, colours
+other than black kept, white page backgrounds left out, text items → text at their size; on a new layer "PDF <name>";
+size: 1 PDF point = 25.4/72 mm on paper × the scale typed for the original drawing; up to 30,000 objects) or as an image
+under the drawing at the same size (longest side up to 3600 px). DWG is a closed format: the app explains how to save it
+as DXF (AutoCAD SAVEAS, ODA File Converter, LibreCAD). Limits: scanned PDFs have no lines (use the image); text in PDFs
+whose fonts were turned into outlines comes in as filled shapes; rotated text comes in unrotated.
+
 Limits: hatch has no islands (pick the outer shape); fillet and chamfer work between two lines; DXF is R12 ASCII
 (no binary DXF, no DWG), checked with LibreOffice, not yet opened in AutoCAD itself; the PDF writes Latin text only
 (use SVG or DXF for Arabic).
