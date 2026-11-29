@@ -463,3 +463,66 @@ Unless stated otherwise, each item ran on index and dist, in EN and AR, at 1366x
 - **Real iOS and Android touch, and trackpad pinch.** Touch was emulated through CDP; two-finger pinch zoom wasn't tested.
 - **Performance on the owner's devices.** The numbers above are from a headless container, plus a 4x throttled run.
 - **Visual PDF and canvas comparison for every combination.** It was done for index EN only; the other three combinations were checked with `qpdf` and an SVG parse.
+
+---
+
+## Drawing confirmation (573f184)
+
+**Date:** 2026-11-29
+**Same rules:** I edited only this report and ran no git commands.
+
+The code is the checkout in `/home/claude/utilities-app`, which the coordinator identified as commit 573f184; I didn't verify the hash. `dist/utilities-app.html` (502,929 bytes) matches a fresh build of the sources.
+
+**What I re-ran:**
+- **t21:** index and dist, AR and EN, 1366x900. The undo expectations now follow the stated intent (a line or wall chain and several copy placements are one step each), and I added a wall-chain check.
+- **t26:** F-keys, on both builds, including other sections.
+- **t24:** phone and layout, on both builds in AR and EN.
+- **t28:** a new check of the intro paragraph and canvas height at 390, 959, 960 and 1366 px wide.
+- **t25:** performance, one run.
+- **t1 smoke run** and `node --test`.
+
+### Verdict
+
+**One minor defect remains (C5, copy part); everything else is fixed.**
+
+- C1, C2, C3, C4, C6 and C7 are fixed on both builds in both languages. C5 is fixed for line and wall chains.
+- t21 passes 92 of 93 checks in each of the 4 runs, with 0 exceptions, 0 console errors and 0 raw keys. Every click target hit the canvas.
+- No regressions:
+  - t1: 72/72 section loads clean, with no dialogs.
+  - `node --test`: 252 tests, 252 pass.
+
+The only failure is that two copy placements still take two Ctrl+Z.
+
+### Results
+
+| Item | Status | Evidence |
+|---|---|---|
+| C1: F3/F8/F9 with page focus | **Fixed** | On `#cad`, with focus on the page body (fresh load, or after clicking the top bar), F3, F8 and F9 now toggle the aids and are prevented (`defaultPrevented: true`). With canvas focus they work as before. |
+| F3/F8/F9 on other sections | **Pass** | On `#home`, `#psychro` and `#qualification`, F3, F8 and F9 are **not** prevented (`defaultPrevented: false`), so the browser gets them. The stored drawing aids are unchanged. Both builds. |
+| C2: U then Ctrl+Z | **Fixed** | After L, 3 points and U (1 segment left), Ctrl+Z removes the whole chain (0 lines). The removed segment no longer comes back. 4/4 runs. |
+| C3: Enter after a toolbar click | **Fixed** | Clicking the toolbar Offset button now moves focus to the canvas, so Enter keeps 500 and the prompt moves on to "Pick the object to offset". 4/4. |
+| C4: `C` with too few points | **Fixed** | Line with 1 segment then `C`: stays in Line with the "Next point" prompt. Polyline with 2 points then `C`: stays in Polyline and does not switch to Circle. 4/4. |
+| C5: undo granularity | **Partly fixed** | A line chain (3 segments) is now 1 Ctrl+Z, and a wall chain (2 segments) is 1. Mirror, explode, trim, polyline and rotate are still 1 each. **Copy with 2 placements still needs 2 Ctrl+Z**, whether it ends with Esc, Enter, right-click, Esc Esc, or by switching tool (index and dist, `t27-copy.js`). Likely cause: `transformSel` merges a copy placement into the previous step only when `kind === 'move'` (`js/modules/cad.js:800` and `:802`), but Copy calls it with `kind = 'copy'`, so the merge never runs. |
+| C6: "Command:" label in Arabic | **Fixed** | Arabic now shows "أمر:". English shows "Command:". |
+| C7: layout at 1366x900 | **Fixed** | The intro paragraph is hidden at 960 px and wider (`display: none`) and shown at 959 and 390. At 960 px and wider, the canvas height equals max(400, viewport height − 480): 420 px at 900 high, 720 px at 1200 high. At 1366x900 the canvas starts at 385 (AR) or 421 (EN) px and is fully visible without scrolling. Below 960 px the canvas keeps its width-based height (440 px at 959, 340 px at 390). |
+| t24: phone (390x844, touch), both builds, AR and EN | **Pass** | No page overflow. The toolbar rows scroll sideways (`overflow-x: auto`). The canvas is fully on the first screen. Two touch taps draw the line (1000,1000)-(4000,1000) and a rectangle. A drag on empty space pans without adding entities. Typing `C` and tapping the Enter button starts Circle, and two taps give r 1000. |
+| t25: smoothness, 300 entities, object snap on | **Pass** (headless container) | Unthrottled, handler median 4.6 ms (p95 7.6), next frame median 6.1 ms. At 4x CPU, handler median 16.2 ms (p95 25.8), next frame median 21.4 ms (p95 32.9). The snap marker showed in 13 of 13 samples. |
+| t1 smoke run and unit tests | **Pass** | 72 section loads (both builds, AR and EN, 1366 and 390) with 0 issues. `node --test`: 252/252. |
+
+### Still open
+
+| ID | Sev | Area | Steps to reproduce | Expected | Actual |
+|---|---|---|---|---|---|
+| C5 (copy part) | Minor | Undo | 1. Select a line.<br>2. Type `CO` and click the base point.<br>3. Click two destinations.<br>4. End the command with Esc (or Enter, or right-click).<br>5. Press Ctrl+Z. | One Ctrl+Z removes both copies. | Only the last copy is removed; a second Ctrl+Z is needed. |
+
+**Not tested** (same as the drawing tools pass):
+- the real browser find bar and context menu (headless, so I checked `defaultPrevented`);
+- real phones and pinch zoom;
+- performance on the owner's hardware.
+
+### Lead follow-up on C5 (copy part), commit after 573f184
+
+Fixed in `transformSel` (`kind === 'copy'` now joins the open undo step). Verified by the lead with QA's own scripts, not by
+the QA agent: `t27-copy.js` on index and dist gives `ctrlZToRestore: 1` for every way of ending Copy (Esc, Enter,
+right-click, Esc Esc, switching tool), and `t21-cadsuite.js` passes 93/93 on index EN and dist AR. `node --test` 252/252,
+self-test PASSED on both builds.

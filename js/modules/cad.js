@@ -797,9 +797,9 @@
         if (copy) adds.push(t); else replace[String(id)] = t;
       });
       var c = st.cmd;
-      var merge = !!(copy && kind === 'move' && c && c.data.inStep);
+      var merge = !!(copy && (kind === 'move' || kind === 'copy') && c && c.data.inStep);
       var ids = edit(null, adds, copy ? null : replace, merge);
-      if (copy && kind === 'move' && c && ids.length) c.data.inStep = true;
+      if (copy && (kind === 'move' || kind === 'copy') && c && ids.length) c.data.inStep = true;
       if (copy && kind === 'mirror' && ids.length) st.sel = ids;
       UA.toast(UA.t('cad.msg.done', { n: copy ? ids.length : Object.keys(replace).length }));
     }
