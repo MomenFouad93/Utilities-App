@@ -1,3 +1,59 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Utilities App</title></head>
-<body><p>Utilities App skeleton. Build in progress.</p></body></html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1f2a37">
+<title>Utilities Engineering App</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/cad.css">
+<link rel="stylesheet" href="css/calc.css">
+<link rel="stylesheet" href="css/power.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">UA</span>
+    <span class="brand-name">Utilities Engineering</span>
+  </div>
+  <button id="lang-toggle" class="btn btn-ghost" type="button">English</button>
+</header>
+<nav id="nav" class="nav" aria-label="Sections"></nav>
+<main id="app" class="main"></main>
+<footer class="footer">
+  <p class="footer-note">Results are preliminary design estimates. A qualified engineer must review them before purchase or installation.</p>
+</footer>
+<pre id="selftest-report" class="selftest" aria-live="polite"></pre>
+
+<!-- core -->
+<script src="js/core/ua.js"></script>
+<script src="js/core/strings.js"></script>
+<!-- calculation engine (pure functions, no DOM) -->
+<script src="js/calc/psychro.js"></script>
+<script src="js/calc/loads.js"></script>
+<script src="js/calc/electrical.js"></script>
+<script src="js/calc/bms.js"></script>
+<!-- drawing + PDF -->
+<script src="js/pdf/pdfwriter.js"></script>
+<script src="js/cad/symbols.js"></script>
+<script src="js/cad/editor.js"></script>
+<!-- worked examples (inline data, works from file://), one file per section -->
+<script src="js/examples/psychro.js"></script>
+<script src="js/examples/coldroom.js"></script>
+<script src="js/examples/hvac.js"></script>
+<script src="js/examples/electrical.js"></script>
+<script src="js/examples/bms.js"></script>
+<script src="js/examples/cad.js"></script>
+<script src="js/examples/qualification.js"></script>
+<!-- sections -->
+<script src="js/modules/home.js"></script>
+<script src="js/modules/cad.js"></script>
+<script src="js/modules/psychro.js"></script>
+<script src="js/modules/coldroom.js"></script>
+<script src="js/modules/hvac.js"></script>
+<script src="js/modules/electrical.js"></script>
+<script src="js/modules/bms.js"></script>
+<script src="js/modules/qualification.js"></script>
+<script src="js/core/shell.js"></script>
+</body>
+</html>
