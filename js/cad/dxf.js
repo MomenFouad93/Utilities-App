@@ -41,13 +41,16 @@
   function f(n) { return String(Math.round(Number(n) * 10000) / 10000); }
   function norm360(a) { return ((a % 360) + 360) % 360; }
   function dxfName(s) { return String(s).replace(/[<>\/\\":;?*|=`,\s]+/g, '_').slice(0, 31) || 'LAYER'; }
+  // R12 files are not Unicode: characters outside ASCII are written as \U+XXXX (AutoCAD's escape) and decoded on import.
+  function enc(s) { return String(s).replace(/[^\x00-\x7e]/g, function (c) { return '\\U+' + ('000' + c.charCodeAt(0).toString(16).toUpperCase()).slice(-4); }); }
+  function dec(s) { return String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }); }
 
   function exportDxf(doc) {
     var out = [], n = Math.max(1, Number(doc.sheet && doc.sheet.scale) || 50);
     var lyrName = {};
     M().layerIds(doc).forEach(function (id) {
       var L = doc.layers[id];
-      lyrName[id] = dxfName(L.name || id);
+      lyrName[id] = enc(dxfName(L.name || id));
     });
     function g(code, val) { out.push(String(code)); out.push(String(val)); }
     function common(layer, e) {
@@ -62,7 +65,7 @@
       g(0, 'SEQEND'); g(8, lyrName[layer] || dxfName(layer));
     }
     function text(layer, e, x, y, s, h, align) {
-      g(0, 'TEXT'); common(layer, e); g(10, f(x)); g(20, f(-y)); g(30, 0); g(40, f(h * n)); g(1, String(s));
+      g(0, 'TEXT'); common(layer, e); g(10, f(x)); g(20, f(-y)); g(30, 0); g(40, f(h * n)); g(1, enc(s));
       if (align === 'center') { g(72, 1); g(11, f(x)); g(21, f(-y)); g(31, 0); }
     }
     function solidTri(layer, e, a, b, c) {
@@ -105,13 +108,19 @@
         var h = Number(e.h) || 3;
         String(e.text).split('\n').forEach(function (ln, i) { text(lay, e, e.x, e.y + i * h * 1.45 * n, ln, h, 'left'); });
       } else if (e.type === 'insert') {
-        g(0, 'INSERT'); common(lay, e); g(2, dxfName(e.block)); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
+        g(0, 'INSERT'); common(lay, e); g(2, enc(dxfName(e.block))); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
         g(41, f(e.scale || 1)); g(42, f(e.scale || 1)); g(50, f(norm360(-(e.rot || 0))));
       } else prims(lay, e, M().primitives(doc, e));   // wall, dims, leader, hatch, symbols
     }
 
     g(0, 'SECTION'); g(2, 'HEADER');
     g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 4); g(9, '$LTSCALE'); g(40, n);
+    var bb = M().docBounds(doc) || { minX: 0, minY: 0, maxX: 1000, maxY: 1000 };
+    var pad = Math.max(100, 0.05 * Math.max(bb.maxX - bb.minX, bb.maxY - bb.minY));
+    g(9, '$EXTMIN'); g(10, f(bb.minX - pad)); g(20, f(-bb.maxY - pad)); g(30, 0);
+    g(9, '$EXTMAX'); g(10, f(bb.maxX + pad)); g(20, f(-bb.minY + pad)); g(30, 0);
+    g(9, '$LIMMIN'); g(10, f(bb.minX - pad)); g(20, f(-bb.maxY - pad));
+    g(9, '$LIMMAX'); g(10, f(bb.maxX + pad)); g(20, f(-bb.minY + pad));
     g(0, 'ENDSEC');
     g(0, 'SECTION'); g(2, 'TABLES');
     var LT = M().LINETYPES;
@@ -136,7 +145,7 @@
     g(0, 'SECTION'); g(2, 'BLOCKS');
     Object.keys(doc.blocks || {}).forEach(function (name) {
       var b = doc.blocks[name];
-      g(0, 'BLOCK'); g(8, '0'); g(2, dxfName(name)); g(70, 0); g(10, f(b.base[0])); g(20, f(-b.base[1])); g(30, 0); g(3, dxfName(name));
+      g(0, 'BLOCK'); g(8, '0'); g(2, enc(dxfName(name))); g(70, 0); g(10, f(b.base[0])); g(20, f(-b.base[1])); g(30, 0); g(3, enc(dxfName(name)));
       b.entities.forEach(function (ch) { entity(doc.layers[ch.layer] ? ch : Object.assign({}, ch, { layer: 'draft' })); });
       g(0, 'ENDBLK'); g(8, '0');
     });
@@ -155,7 +164,7 @@
   /* ---------- import ---------- */
   function pairs(text) {
     var lines = String(text).replace(/\r/g, '').split('\n'), out = [];
-    for (var i = 0; i + 1 < lines.length; i += 2) out.push({ c: parseInt(lines[i].trim(), 10), v: lines[i + 1].replace(/\s+$/, '') });
+    for (var i = 0; i + 1 < lines.length; i += 2) out.push({ c: parseInt(lines[i].trim(), 10), v: dec(lines[i + 1].replace(/\s+$/, '')) });
     return out;
   }
   function bulgePoints(a, b, bulge) {
@@ -358,19 +367,34 @@
     return { layers: layers, blocks: blocks, entities: ents, report: report };
   }
 
-  // Merge an import into a document as one change. Layers and blocks with clashing names are kept from the file
-  // under a suffixed name only when they differ.
+  // Merge an import into a document as one change (one clone, linear in the entity count).
+  // A layer that already exists keeps its settings. A block whose name is taken is renamed NAME_1, NAME_2, ...
+  // and every insert that refers to it (in the drawing and inside other imported blocks) follows the new name.
   function mergeImport(doc, imp) {
     var next = M().cloneDoc(doc);
-    Object.keys(imp.layers).forEach(function (id) { if (!next.layers[id]) next.layers[id] = imp.layers[id]; });
     next.blocks = next.blocks || {};
-    Object.keys(imp.blocks).forEach(function (b) { if (!next.blocks[b]) next.blocks[b] = imp.blocks[b]; });
-    var added = 0, errors = 0;
-    imp.entities.forEach(function (e) {
-      var r = M().addEntity(next, e);
-      if (r.errors.length) errors++; else { next = r.doc; added++; }
+    Object.keys(imp.layers).forEach(function (id) { if (!next.layers[id]) next.layers[id] = imp.layers[id]; });
+    var rename = {}, renamed = 0;
+    Object.keys(imp.blocks).forEach(function (b) {
+      var nm = b, k = 1;
+      while (next.blocks[nm] || (nm !== b && imp.blocks[nm])) nm = b + '_' + (k++);
+      if (nm !== b) renamed++;
+      rename[b] = nm;
     });
-    return { doc: next, added: added, errors: errors };
+    function fix(e) { if (e.type === 'insert' && rename[e.block]) e.block = rename[e.block]; return e; }
+    Object.keys(imp.blocks).forEach(function (b) {
+      next.blocks[rename[b]] = { base: imp.blocks[b].base, entities: imp.blocks[b].entities.map(function (e) { return fix(JSON.parse(JSON.stringify(e))); }) };
+    });
+    var added = 0, errors = 0;
+    imp.entities.forEach(function (e0) {
+      var e = fix(JSON.parse(JSON.stringify(e0)));
+      if (M().entityErrors(e, next.layers, next.blocks).length) { errors++; return; }
+      e.id = next.nextId++;
+      if (e.type === 'insert') { if (e.scale === undefined) e.scale = 1; if (e.rot === undefined) e.rot = 0; }
+      next.entities.push(e);
+      added++;
+    });
+    return { doc: next, added: added, errors: errors, renamedBlocks: renamed };
   }
 
   UA.cad.dxf = { exportDxf: exportDxf, importDxf: importDxf, mergeImport: mergeImport, nearestAci: nearestAci, aciToHex: aciToHex, bulgePoints: bulgePoints };

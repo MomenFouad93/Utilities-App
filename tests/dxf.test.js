@@ -73,3 +73,34 @@ test('import: LWPOLYLINE with a bulge becomes arc points; metres are converted t
 test('nearest ACI colour', () => {
   assert.equal(X.nearestAci('#ff0000'), 1); assert.equal(X.nearestAci('#0000ff'), 5); assert.equal(X.aciToHex(3), '#00ff00');
 });
+
+test('merge: block name clash is renamed and its inserts follow; 3000 lines merge fast', () => {
+  let d = M.createDoc();
+  d = M.addEntity(d, { type: 'circle', layer: 'draft', cx: 0, cy: 0, r: 10 }).doc;
+  d = D.makeBlock(d, 'VALVE', { x: 0, y: 0 }, [d.entities[0].id]).doc;
+  const imp = X.importDxf(X.exportDxf(sampleDoc()), { scale: 50 });
+  const m = X.mergeImport(d, imp);
+  assert.equal(m.renamedBlocks, 1);
+  assert.ok(m.doc.blocks.VALVE_1);
+  assert.ok(m.doc.entities.some(e => e.type === 'insert' && e.block === 'VALVE_1'));
+  const lines = [];
+  for (let i = 0; i < 3000; i++) lines.push('0', 'LINE', '8', 'P', '10', String(i), '20', '0', '11', String(i), '21', '100');
+  const big = ['0', 'SECTION', '2', 'ENTITIES', ...lines, '0', 'ENDSEC', '0', 'EOF'].join('\n');
+  const t0 = Date.now();
+  const r = X.mergeImport(M.createDoc(), X.importDxf(big, { scale: 50 }));
+  assert.equal(r.added, 3000);
+  assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms');
+});
+
+test('Arabic text and layer names are written as \\U+ escapes (pure ASCII file) and come back intact', () => {
+  let d = M.createDoc();
+  d = M.addLayer(d, 'مياه مبردة', { color: '#1565c0' }).doc;
+  const id = Object.keys(d.layers).find(k => d.layers[k].name === 'مياه مبردة');
+  d = M.addEntity(d, { type: 'text', layer: id, x: 0, y: 0, text: 'غرفة الكمبروسر 1', h: 3 }).doc;
+  const s = X.exportDxf(d);
+  assert.ok(!/[^\x00-\x7f]/.test(s), 'file is ASCII');
+  assert.ok(s.includes('$EXTMIN') && s.includes('$EXTMAX'));
+  const back = X.importDxf(s, { scale: 50 });
+  assert.equal(back.entities[0].text, 'غرفة الكمبروسر 1');
+  assert.ok(Object.values(back.layers).some(l => l.name === 'مياه_مبردة'));
+});
