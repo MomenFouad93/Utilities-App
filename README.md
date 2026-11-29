@@ -9,7 +9,7 @@ Offline engineering calculator and drawing tool for pharmaceutical plant utiliti
 
 | Section | What it does |
 |---|---|
-| Drawing and layout | Plan in mm: walls, rooms, doors, equipment and landscape symbols (trees, shrubs, lawn, paving, roads); scale-true PDF and SVG export |
+| Drawing and layout | AutoCAD-style drafting: line, polyline, rectangle, circle, arc, curve, polygon, freehand, walls, doors, windows, dimensions, text; move, copy, rotate, mirror, scale, offset, trim, explode, measure; typed lengths and angles (3000, 3000<45, @dx,dy), command line and shortcuts (L, PL, C, A, M, CO, RO, TR...), Ortho F8, object snap F3, grid snap F9, window and crossing selection; equipment and landscape symbols; scale-true PDF and SVG export |
 | Psychrometrics | Air state from temperature and RH: humidity ratio, dew/frost point, enthalpy, density |
 | Cold room load | Envelope, door infiltration, product, internal and defrost loads; required capacity; panel thickness comparison; panel take-off; warm-side condensation check; negative-room notes |
 | Refrigeration | Swept volume; compressor selection from an imported CSV catalog (coverage, filters, cross-reference); evaporator and condenser sizing with air density; heat pump COP against the Carnot limit; superheat and subcooling audit; report |

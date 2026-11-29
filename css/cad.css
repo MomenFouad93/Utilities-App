@@ -6,7 +6,35 @@
   padding: 8px; margin-bottom: 10px;
   background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
 }
-.cad-tool { min-height: 38px; padding: 6px 10px; font-size: 14px; }
+.cad-toolbar { flex-direction: column; align-items: stretch; }
+.cad-tgroup { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.cad-tgroup + .cad-tgroup { padding-top: 6px; border-top: 1px dashed var(--rule); }
+.cad-tgroup-name { flex: 0 0 100%; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--ink-3); text-transform: uppercase; }
+.cad-tool { min-height: 38px; padding: 5px 9px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 5px; }
+.cad-key { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; opacity: .65; direction: ltr; }
+.cad-aid[aria-pressed="true"] { background: #0b6e69; border-color: #0b6e69; color: #fff; }
+
+/* command line, AutoCAD style: prompt above, input below */
+.cad-cmd { margin-top: 6px; padding: 6px 8px; background: #1f2a33; border-radius: var(--radius); color: #e8edf2; }
+.cad-cmd-prompt { font-size: 13px; line-height: 1.45; min-height: 1.45em; color: #f2c46d; }
+.cad-cmd-row { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.cad-cmd-caret { font-size: 12px; color: #9fb1c1; flex: 0 0 auto; direction: ltr; }
+.cad-cmd-input { flex: 1 1 auto; min-width: 0; direction: ltr; text-align: left; background: #fff; color: var(--ink); }
+.cad-cmd-btn { flex: 0 0 auto; min-height: 38px; padding: 4px 10px; }
+.cad-cmd .btn-ghost { color: #e8edf2; border-color: #5b6b78; }
+.cad-cmd-msg { font-size: 12px; color: #a7e0c0; margin-top: 4px; direction: ltr; text-align: start; }
+.cad-cmd-msg:empty { display: none; }
+.cad-cmd-keys { margin-top: 4px; font-size: 12px; color: #c5d1db; }
+.cad-cmd-keys summary { cursor: pointer; }
+.cad-cmd-keys p { margin: 4px 0 0; }
+@media (max-width: 480px) { .cad-cmd-caret { display: none; } }
+/* phones and tablets: each tool group is one row that scrolls sideways, so the canvas stays near the top */
+@media (max-width: 959px) {
+  .cad-toolbar { min-width: 0; max-width: 100%; }
+  .cad-tgroup { min-width: 0; max-width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 2px; scrollbar-width: thin; }
+  .cad-tgroup-name { flex: 0 0 auto; width: auto; min-width: 3.5em; }
+  .cad-tool { flex: 0 0 auto; white-space: nowrap; }
+}
 .cad-tool[aria-pressed="true"], .cad-tool.is-active { background: var(--ink); color: #fff; border-color: var(--ink); }
 .cad-sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 4px; }
 
@@ -14,6 +42,8 @@
   margin-bottom: 10px; padding: 8px;
   background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
 }
+.cad-pal-summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 2px 0; }
+.cad-palette[open] .cad-pal-summary { margin-bottom: 8px; }
 .cad-pal-group + .cad-pal-group { margin-top: 8px; }
 .cad-pal-group h3 { margin: 0 0 6px; font-size: 13px; }
 .cad-pal-strip {
@@ -87,6 +117,11 @@
 }
 @media (min-width: 960px) {
   .cad-work { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
-  .cad-svg { height: 560px; }
+  .cad-svg { height: max(480px, calc(100vh - 330px)); }
+  .cad-toolbar { padding: 6px 8px; gap: 4px; }
+  .cad-tgroup { gap: 4px; }
+  .cad-tgroup + .cad-tgroup { padding-top: 4px; }
+  .cad-tgroup-name { flex: 0 0 auto; width: 92px; }
+  .cad-tool { min-height: 32px; padding: 3px 8px; font-size: 13px; }
   .cad-side { position: sticky; top: 110px; max-height: calc(100vh - 130px); overflow-y: auto; }
 }

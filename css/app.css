@@ -161,6 +161,7 @@ select.input { direction: inherit; }
   position: fixed; bottom: 18px; inset-inline-start: 50%; transform: translateX(-50%);
   background: var(--ink); color: #fff; padding: 10px 16px; border-radius: var(--radius); z-index: 50;
   transition: opacity .3s;
+  pointer-events: none;   /* a message must never block a click on what is under it (e.g. the drawing canvas) */
 }
 .toast-out { opacity: 0; }
 

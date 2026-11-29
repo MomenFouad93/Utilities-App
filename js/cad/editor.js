@@ -11,7 +11,12 @@
  *   dim  {x1,y1,x2,y2}            linear dimension, label in mm and m
  *   text {x,y,text,h}             h = text height on paper, mm
  *   sym  {sym,x,y,rot,props}      symbol from UA.cad.symbols (rot in degrees)
- * Every entity: {id, type, layer}.
+ *   circle {cx,cy,r}              [v1.4]
+ *   arc  {cx,cy,r,a1,a2}          [v1.4] model angles in degrees (atan2 in the y-down model), swept from a1
+ *                                 with increasing angle to a2
+ *   pline {pts:[[x,y]..],closed}  [v1.4] polyline, rectangle at an angle, polygon, freehand sketch
+ *   spline {pts:[[x,y]..],closed} [v1.4] smooth curve through the points (Catmull-Rom)
+ * Every entity: {id, type, layer}. The file version stays 1: new types only add, so old files still load.
  *
  * Paper layout: buildSheet(doc, {labels}) returns one list of paper-mm items (origin top-left).
  * sheetToSvg() and UA.pdf.write() both consume that list, so the preview, SVG and PDF agree.
@@ -22,17 +27,21 @@
   UA.cad = UA.cad || {};
 
   var VERSION = 1;
-  var LAYERS = ['walls', 'equipment', 'services', 'dimensions', 'text', 'landscape'];
+  var LAYERS = ['walls', 'equipment', 'services', 'dimensions', 'text', 'landscape', 'draft'];
   var LAYER_COLOUR = {
     walls: '#111111', equipment: '#1d4f7a', services: '#8a4b08',
-    dimensions: '#0b6e69', text: '#111111', landscape: '#3f7d2e'
+    dimensions: '#0b6e69', text: '#111111', landscape: '#3f7d2e', draft: '#2b2b2b'
   };
-  var TYPES = ['wall', 'line', 'rect', 'dim', 'text', 'sym'];
-  var DEFAULT_LAYER = { wall: 'walls', line: 'services', rect: 'walls', dim: 'dimensions', text: 'text' };
+  var TYPES = ['wall', 'line', 'rect', 'dim', 'text', 'sym', 'circle', 'arc', 'pline', 'spline'];
+  var DEFAULT_LAYER = { wall: 'walls', line: 'services', rect: 'walls', dim: 'dimensions', text: 'text',
+    circle: 'draft', arc: 'draft', pline: 'draft', spline: 'draft' };
   var POINT_KEYS = {
     wall: [['x1', 'y1'], ['x2', 'y2']], line: [['x1', 'y1'], ['x2', 'y2']],
-    dim: [['x1', 'y1'], ['x2', 'y2']], rect: [['x', 'y']], text: [['x', 'y']], sym: [['x', 'y']]
+    dim: [['x1', 'y1'], ['x2', 'y2']], rect: [['x', 'y']], text: [['x', 'y']], sym: [['x', 'y']],
+    circle: [['cx', 'cy']], arc: [['cx', 'cy']]
   };
+  var ARC_SEG_DEG = 5;      // arcs and circles drawn as polylines: one segment per 5 degrees
+  var SPLINE_STEPS = 12;    // samples per spline span
   var GRID_CHOICES = [10, 50, 100, 200, 500, 1000];
   var PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
   var PAPER_IDS = ['A4', 'A3', 'A2', 'A1', 'A0', 'custom'];
@@ -87,8 +96,18 @@
     var keys = [];
     if (e.type === 'wall' || e.type === 'line' || e.type === 'dim') keys = ['x1', 'y1', 'x2', 'y2'];
     else if (e.type === 'rect') keys = ['x', 'y', 'w', 'h'];
+    else if (e.type === 'circle') keys = ['cx', 'cy', 'r'];
+    else if (e.type === 'arc') keys = ['cx', 'cy', 'r', 'a1', 'a2'];
+    else if (e.type === 'pline' || e.type === 'spline') keys = [];
     else keys = ['x', 'y'];
     keys.forEach(function (k) { if (!fin(e[k])) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } }); });
+    if ((e.type === 'circle' || e.type === 'arc') && fin(e.r) && e.r <= 0) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    if (e.type === 'pline' || e.type === 'spline') {
+      var okPts = Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.every(function (q) {
+        return Array.isArray(q) && q.length >= 2 && fin(q[0]) && fin(q[1]);
+      });
+      if (!okPts) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    }
     if (e.layer !== undefined && LAYERS.indexOf(e.layer) < 0) errs.push({ key: 'cad.err.badLayer', vars: { layer: String(e.layer) } });
     if (e.type === 'text' && typeof e.text !== 'string') errs.push({ key: 'cad.err.badEntity', vars: { type: 'text' } });
     if (e.type === 'sym') {
@@ -131,8 +150,61 @@
         e[pair[0]] = e[pair[0]] + dx;
         e[pair[1]] = e[pair[1]] + dy;
       });
+      if (Array.isArray(e.pts)) e.pts = e.pts.map(function (q) { return [q[0] + dx, q[1] + dy]; });
     });
     return next;
+  }
+
+  /* ---------- curve sampling (shared with js/cad/draft.js) ---------- */
+  // Sweep of an arc in degrees, 0 < sweep <= 360, from a1 increasing to a2.
+  function arcSweep(a1, a2) {
+    var s = ((a2 - a1) % 360 + 360) % 360;
+    return s === 0 ? 360 : s;
+  }
+  function arcPoints(cx, cy, r, a1, a2) {
+    var sweep = arcSweep(a1, a2);
+    var n = Math.max(2, Math.ceil(sweep / ARC_SEG_DEG));
+    var out = [];
+    for (var i = 0; i <= n; i++) {
+      var a = (a1 + sweep * i / n) * Math.PI / 180;
+      out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+    }
+    return out;
+  }
+  // Catmull-Rom spline through the points (uniform), sampled into a polyline.
+  function splinePoints(pts, closed) {
+    var P = pts.slice();
+    var nP = P.length;
+    if (nP < 3) return P.map(function (q) { return [q[0], q[1]]; });
+    function at(i) {
+      if (closed) return P[((i % nP) + nP) % nP];
+      return P[Math.max(0, Math.min(nP - 1, i))];
+    }
+    var spans = closed ? nP : nP - 1;
+    var out = [];
+    for (var s = 0; s < spans; s++) {
+      var p0 = at(s - 1), p1 = at(s), p2 = at(s + 1), p3 = at(s + 2);
+      for (var k = 0; k < SPLINE_STEPS; k++) {
+        var t = k / SPLINE_STEPS, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map(function (j) {
+          return 0.5 * ((2 * p1[j]) + (-p0[j] + p2[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t2 +
+            (-p0[j] + 3 * p1[j] - 3 * p2[j] + p3[j]) * t3);
+        }));
+      }
+    }
+    var last = closed ? P[0] : P[nP - 1];
+    out.push([last[0], last[1]]);
+    return out;
+  }
+  // The polyline that represents a line-like entity on screen and paper (null for non-linear types).
+  function pathOf(e) {
+    if (e.type === 'line' || e.type === 'dim' || e.type === 'wall') return { pts: [[e.x1, e.y1], [e.x2, e.y2]], closed: false };
+    if (e.type === 'rect') return { pts: [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]], closed: true };
+    if (e.type === 'pline') return { pts: e.pts.map(function (q) { return [q[0], q[1]]; }), closed: !!e.closed };
+    if (e.type === 'spline') return { pts: splinePoints(e.pts, !!e.closed), closed: false };
+    if (e.type === 'circle') return { pts: arcPoints(e.cx, e.cy, e.r, 0, 360), closed: false };
+    if (e.type === 'arc') return { pts: arcPoints(e.cx, e.cy, e.r, e.a1, e.a2), closed: false };
+    return null;
   }
 
   function deleteEntities(doc, ids) {
@@ -264,6 +336,11 @@
         text: dimensionInfo(ent.x1, ent.y1, ent.x2, ent.y2).text, h: TEXT_H, align: 'center' });
     } else if (ent.type === 'text') {
       out.push({ k: 'text', x: ent.x, y: ent.y, text: String(ent.text), h: num(ent.h, TEXT_H), align: 'left' });
+    } else if (ent.type === 'circle') {
+      out.push({ k: 'circle', cx: ent.cx, cy: ent.cy, r: ent.r, fill: null, w: 0.25 });
+    } else if (ent.type === 'arc' || ent.type === 'pline' || ent.type === 'spline') {
+      var path = pathOf(ent);
+      out.push({ k: 'poly', closed: path.closed, fill: null, w: 0.25, pts: path.pts });
     } else if (ent.type === 'sym') {
       var geo = UA.cad.symbols ? UA.cad.symbols.primitives(ent.sym, ent.props) : [];
       var rad = num(ent.rot, 0) * Math.PI / 180;
@@ -289,7 +366,7 @@
 
   // Draw order: landscape first, then walls (bands and openings), equipment, services, dimensions, text.
   function drawRank(e) {
-    var base = { landscape: 0, walls: 1, equipment: 2, services: 3, dimensions: 4, text: 5 }[e.layer];
+    var base = { landscape: 0, walls: 1, equipment: 2, services: 3, draft: 3, dimensions: 4, text: 5 }[e.layer];
     if (base === undefined) base = 5;
     return base * 10 + (e.type === 'sym' ? 1 : 0);
   }
@@ -350,6 +427,19 @@
       for (var i = 0; i < 4; i++) {
         var a = c[i], b = c[(i + 1) % 4];
         if (distToSeg(x, y, a[0], a[1], b[0], b[1]) <= tol) return true;
+      }
+      return false;
+    }
+    if (e.type === 'circle') return Math.abs(Math.hypot(x - e.cx, y - e.cy) - e.r) <= tol;
+    if (e.type === 'arc' || e.type === 'pline' || e.type === 'spline') {
+      var path = pathOf(e);
+      var pts = path.pts;
+      for (var j = 0; j + 1 < pts.length; j++) {
+        if (distToSeg(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= tol) return true;
+      }
+      if (path.closed && pts.length > 2) {
+        var z = pts.length - 1;
+        if (distToSeg(x, y, pts[z][0], pts[z][1], pts[0][0], pts[0][1]) <= tol) return true;
       }
       return false;
     }
@@ -636,6 +726,14 @@
     redo: redo,
     buildSheet: buildSheet,
     sheetToSvg: sheetToSvg,
-    scaleBarStep: scaleBarStep
+    scaleBarStep: scaleBarStep,
+    arcSweep: arcSweep,
+    arcPoints: arcPoints,
+    splinePoints: splinePoints,
+    pathOf: pathOf,
+    distToSeg: distToSeg,
+    isSelectable: isSelectable,
+    hitEntity: hitEntity,
+    defaultLayer: defaultLayer
   };
 })();

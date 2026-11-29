@@ -11,18 +11,149 @@
   var STORE = 'cad.doc';
   var FONT = 'Noto Sans Arabic, Segoe UI, Tahoma, Arial, sans-serif';
   var DEFAULT_VIEW = { x: -1000, y: -1000, w: 14000, h: 10000 };
-  var DRAW_TOOLS = ['line', 'wall', 'room', 'dim'];
-  var TOOLS = [
-    ['select', 'cad.tool.select'], ['move', 'cad.tool.move'], ['pan', 'cad.tool.pan'],
-    ['line', 'cad.tool.line'], ['wall', 'cad.tool.wall'], ['room', 'cad.tool.room'],
-    ['door', 'cad.tool.door'], ['window', 'cad.tool.window'], ['dim', 'cad.tool.dim'],
-    ['text', 'cad.tool.text'], ['delete', 'cad.tool.delete']
+  var D = UA.cad.draft;
+  // Tools that take points (AutoCAD-style commands). [id, label key, shortcut shown on the button]
+  var DRAW_GROUP = [
+    ['line', 'cad.tool.line', 'L'], ['pline', 'cad.tool.pline', 'PL'], ['rect', 'cad.tool.rect', 'REC'],
+    ['circle', 'cad.tool.circle', 'C'], ['arc', 'cad.tool.arc', 'A'], ['spline', 'cad.tool.spline', 'SPL'],
+    ['polygon', 'cad.tool.polygon', 'POL'], ['sketch', 'cad.tool.sketch', 'SK'], ['wall', 'cad.tool.wall', 'W'],
+    ['room', 'cad.tool.room', ''], ['door', 'cad.tool.door', ''], ['window', 'cad.tool.window', ''],
+    ['text', 'cad.tool.text', 'T'], ['dim', 'cad.tool.dim', 'DIM']
   ];
+  var MODIFY_GROUP = [
+    ['select', 'cad.tool.select', ''], ['move', 'cad.tool.move', 'M'], ['copy', 'cad.tool.copy', 'CO'],
+    ['rotate', 'cad.tool.rotate', 'RO'], ['mirror', 'cad.tool.mirror', 'MI'], ['scale', 'cad.tool.scale', 'SC'],
+    ['offset', 'cad.tool.offset', 'O'], ['trim', 'cad.tool.trim', 'TR'], ['explode', 'cad.tool.explode', 'X'],
+    ['delete', 'cad.tool.delete', 'E'], ['measure', 'cad.tool.measure', 'DI'], ['pan', 'cad.tool.pan', 'P']
+  ];
+  var TOOLS = DRAW_GROUP.concat(MODIFY_GROUP);
+  // Commands driven by points: the step machine in mountCad handles them.
+  var POINT_CMDS = ['line', 'wall', 'dim', 'room', 'rect', 'pline', 'spline', 'circle', 'arc', 'polygon', 'measure'];
+  var SEL_CMDS = ['move', 'copy', 'rotate', 'mirror', 'scale', 'explode', 'erase'];
+  var DRAFT_LAYER_CMDS = ['line', 'rect', 'pline', 'spline', 'circle', 'arc', 'polygon', 'sketch'];
   var HINT = {
     select: 'cad.hint.select', move: 'cad.hint.move', pan: 'cad.hint.pan', line: 'cad.hint.line',
     wall: 'cad.hint.wall', room: 'cad.hint.room', door: 'cad.hint.door', window: 'cad.hint.window',
     dim: 'cad.hint.dim', text: 'cad.hint.text', delete: 'cad.hint.delete', sym: 'cad.hint.place'
   };
+
+  /* ---------- strings: AutoCAD-style tools (v1.4) ---------- */
+  UA.addStrings('ar', {
+    'cad.grp.draw': 'رسم', 'cad.grp.modify': 'تعديل', 'cad.grp.aids': 'مساعدات الرسم',
+    'cad.tool.pline': 'خط متعدد', 'cad.tool.rect': 'مستطيل', 'cad.tool.circle': 'دائرة', 'cad.tool.arc': 'قوس',
+    'cad.tool.spline': 'منحنى', 'cad.tool.polygon': 'مضلع', 'cad.tool.sketch': 'رسم حر',
+    'cad.tool.copy': 'نسخ', 'cad.tool.rotate': 'تدوير', 'cad.tool.mirror': 'انعكاس', 'cad.tool.scale': 'تكبير/تصغير',
+    'cad.tool.offset': 'إزاحة موازية', 'cad.tool.trim': 'قص', 'cad.tool.explode': 'تفكيك', 'cad.tool.measure': 'قياس',
+    'cad.aid.ortho': 'Ortho (F8)', 'cad.aid.osnap': 'التقاط الكائنات (F3)', 'cad.aid.grid': 'التقاط الشبكة (F9)',
+    'cad.aid.on': '{name}: تشغيل', 'cad.aid.off': '{name}: إيقاف',
+    'cad.cmd.label': 'سطر الأوامر', 'cad.cmd.placeholder': 'اكتب أمراً (L, PL, C…) أو قيمة (3000، 3000<45، @1000,500)',
+    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc',
+    'cad.cmd.keys': 'اختصارات: L خط، PL متعدد، REC مستطيل، C دائرة، A قوس، SPL منحنى، POL مضلع، SK رسم حر، W جدار، DIM بعد، T نص، M نقل، CO نسخ، RO تدوير، MI انعكاس، SC تكبير، O إزاحة، TR قص، X تفكيك، E حذف، DI قياس، Z ملاءمة، U تراجع. Enter أو مسافة أو كليك يمين = إنهاء، Esc = إلغاء، عجلة الماوس = تكبير، ضغط العجلة والسحب = تحريك.',
+    'cad.p.idle': 'اختر أداة أو اكتب أمراً.',
+    'cad.p.first': 'حدّد النقطة الأولى: اضغط، أو اكتب x,y.',
+    'cad.p.next': 'النقطة التالية: اضغط، أو اكتب طولاً (3000) أو طولاً<زاوية (3000<45) أو @dx,dy. C إغلاق، U تراجع، Enter إنهاء.',
+    'cad.p.wallNext': 'نهاية الجدار (سماكة {t} mm): اضغط أو اكتب طولاً أو 3000<90 أو @dx,dy. Enter إنهاء.',
+    'cad.p.dim2': 'نهاية البعد: اضغط أو اكتب طولاً.',
+    'cad.p.corner2': 'الركن المقابل: اضغط أو اكتب @عرض,ارتفاع (مثلاً @4000,3000).',
+    'cad.p.plNext': 'النقطة التالية: اضغط أو اكتب قيمة. C إغلاق، U حذف آخر نقطة، Enter أو كليك يمين إنهاء.',
+    'cad.p.center': 'حدّد المركز: اضغط أو اكتب x,y.',
+    'cad.p.radius': 'نصف القطر: اضغط، أو اكتب الرقم، أو D ثم القطر (D600).',
+    'cad.p.arc1': 'بداية القوس.', 'cad.p.arc2': 'نقطة على القوس.', 'cad.p.arc3': 'نهاية القوس.',
+    'cad.p.polyR': 'رأس المضلع ({n} أضلاع): اضغط أو اكتب نصف القطر.',
+    'cad.p.sketch': 'اضغط واسحب لترسم بحرية. الرسم يُحفظ كخط متعدد.',
+    'cad.p.meas1': 'قياس: النقطة الأولى.', 'cad.p.meas2': 'قياس: النقطة الثانية.',
+    'cad.p.select': 'حدّد العناصر ثم Enter أو كليك يمين. اسحب صندوقاً: من اليسار لليمين = داخل الصندوق، من اليمين لليسار = يلمس الصندوق.',
+    'cad.p.base': 'نقطة الأساس.',
+    'cad.p.dest': 'الوجهة: اضغط أو اكتب مسافة أو @dx,dy.',
+    'cad.p.copyDest': 'مكان النسخة: اضغط أو اكتب @dx,dy. يمكن عمل أكثر من نسخة، وEsc للإنهاء.',
+    'cad.p.angle': 'زاوية الدوران بالدرجات (عكس عقارب الساعة): اكتب رقماً أو اضغط.',
+    'cad.p.mir1': 'أول نقطة على محور الانعكاس.', 'cad.p.mir2': 'ثاني نقطة على المحور.',
+    'cad.p.factor': 'اكتب معامل التكبير (2 = الضعف، 0.5 = النصف).',
+    'cad.p.offDist': 'مسافة الإزاحة <{d}>: اكتب قيمة أو Enter للإبقاء.',
+    'cad.p.offPick': 'اختر العنصر المراد إزاحته (خط، مستطيل، دائرة، قوس، خط متعدد).',
+    'cad.p.offSide': 'اضغط في الجهة التي تريد الإزاحة إليها.',
+    'cad.p.trim': 'اضغط الجزء المراد قصه من الخط. القص للخطوط فقط: فكّك المستطيلات والخطوط المتعددة أولاً.',
+    'cad.msg.measure': 'المسافة {d} mm، ΔX {dx}، ΔY {dy}، الزاوية {a}°',
+    'cad.msg.done': 'تم: {n} عنصر', 'cad.msg.exploded': 'تم تفكيك {n} عنصر',
+    'cad.msg.cancel': 'تم الإلغاء',
+    'cad.err.offsetDist': 'مسافة الإزاحة يجب أن تكون أكبر من صفر.',
+    'cad.err.offsetTooBig': 'المسافة أكبر من العنصر من الداخل.',
+    'cad.err.offsetType': 'لا يمكن إزاحة هذا النوع. استخدم خطاً أو مستطيلاً أو دائرة أو قوساً أو خطاً متعدداً.',
+    'cad.err.trimType': 'القص يعمل على الخطوط فقط. فكّك المستطيل أو الخط المتعدد أولاً (X).',
+    'cad.err.trimNone': 'لا يوجد تقاطع على هذا الخط للقص عنده.',
+    'cad.err.arc3': 'النقاط الثلاث على خط واحد. اختر نقطة أخرى.',
+    'cad.err.needBase': 'حدّد نقطة أولاً.', 'cad.err.badInput': 'قيمة غير مفهومة: {t}',
+    'cad.err.unknownCmd': 'أمر غير معروف: {t}', 'cad.err.factor': 'المعامل يجب أن يكون أكبر من صفر.',
+    'cad.err.scaleClick': 'اكتب معامل التكبير في سطر الأوامر.', 'cad.err.radius': 'نصف القطر يجب أن يكون أكبر من صفر.',
+    'cad.err.nothingExplode': 'لا يوجد مستطيل أو خط متعدد بين العناصر المحددة.',
+    'cad.set.layer': 'الطبقة الحالية للخطوط والأشكال', 'cad.set.sides': 'عدد أضلاع المضلع', 'cad.set.offset': 'مسافة الإزاحة',
+    'cad.layer.draft': 'رسم عام',
+    'cad.type.circle': 'دائرة', 'cad.type.arc': 'قوس', 'cad.type.pline': 'خط متعدد', 'cad.type.spline': 'منحنى',
+    'cad.prop.length': 'الطول', 'cad.prop.angle': 'الزاوية', 'cad.prop.dx': 'ΔX', 'cad.prop.dy': 'ΔY',
+    'cad.prop.width': 'العرض', 'cad.prop.height': 'الارتفاع', 'cad.prop.perimeter': 'المحيط', 'cad.prop.area': 'المساحة',
+    'cad.prop.radius': 'نصف القطر', 'cad.prop.diameter': 'القطر', 'cad.prop.circumference': 'المحيط', 'cad.prop.sweep': 'زاوية القوس',
+    'cad.prop.vertices': 'عدد النقاط',
+    'cad.snap.end': 'طرف', 'cad.snap.mid': 'منتصف', 'cad.snap.center': 'مركز', 'cad.snap.quad': 'ربع دائرة',
+    'cad.snap.int': 'تقاطع', 'cad.snap.ins': 'نقطة إدراج'
+  });
+  UA.addStrings('en', {
+    'cad.grp.draw': 'Draw', 'cad.grp.modify': 'Modify', 'cad.grp.aids': 'Drafting aids',
+    'cad.tool.pline': 'Polyline', 'cad.tool.rect': 'Rectangle', 'cad.tool.circle': 'Circle', 'cad.tool.arc': 'Arc',
+    'cad.tool.spline': 'Curve', 'cad.tool.polygon': 'Polygon', 'cad.tool.sketch': 'Freehand',
+    'cad.tool.copy': 'Copy', 'cad.tool.rotate': 'Rotate', 'cad.tool.mirror': 'Mirror', 'cad.tool.scale': 'Scale',
+    'cad.tool.offset': 'Offset', 'cad.tool.trim': 'Trim', 'cad.tool.explode': 'Explode', 'cad.tool.measure': 'Measure',
+    'cad.aid.ortho': 'Ortho (F8)', 'cad.aid.osnap': 'Object snap (F3)', 'cad.aid.grid': 'Grid snap (F9)',
+    'cad.aid.on': '{name}: on', 'cad.aid.off': '{name}: off',
+    'cad.cmd.label': 'Command line', 'cad.cmd.placeholder': 'Type a command (L, PL, C…) or a value (3000, 3000<45, @1000,500)',
+    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc',
+    'cad.cmd.keys': 'Shortcuts: L line, PL polyline, REC rectangle, C circle, A arc, SPL curve, POL polygon, SK freehand, W wall, DIM dimension, T text, M move, CO copy, RO rotate, MI mirror, SC scale, O offset, TR trim, X explode, E erase, DI measure, Z fit, U undo. Enter, Space or right-click = finish, Esc = cancel, mouse wheel = zoom, press the wheel and drag = pan.',
+    'cad.p.idle': 'Pick a tool or type a command.',
+    'cad.p.first': 'First point: click, or type x,y.',
+    'cad.p.next': 'Next point: click, or type a length (3000), length<angle (3000<45) or @dx,dy. C closes, U undoes, Enter ends.',
+    'cad.p.wallNext': 'Wall end (thickness {t} mm): click, or type a length, 3000<90 or @dx,dy. Enter ends.',
+    'cad.p.dim2': 'Dimension end: click or type a length.',
+    'cad.p.corner2': 'Other corner: click, or type @width,height (e.g. @4000,3000).',
+    'cad.p.plNext': 'Next point: click or type a value. C closes, U removes the last point, Enter or right-click finishes.',
+    'cad.p.center': 'Centre: click or type x,y.',
+    'cad.p.radius': 'Radius: click, type the number, or D and the diameter (D600).',
+    'cad.p.arc1': 'Arc start.', 'cad.p.arc2': 'A point on the arc.', 'cad.p.arc3': 'Arc end.',
+    'cad.p.polyR': 'Polygon vertex ({n} sides): click or type the radius.',
+    'cad.p.sketch': 'Press and drag to draw freehand. The stroke is kept as a polyline.',
+    'cad.p.meas1': 'Measure: first point.', 'cad.p.meas2': 'Measure: second point.',
+    'cad.p.select': 'Select objects, then Enter or right-click. Drag a box: left to right = window (inside), right to left = crossing (touching).',
+    'cad.p.base': 'Base point.',
+    'cad.p.dest': 'Destination: click, or type a distance or @dx,dy.',
+    'cad.p.copyDest': 'Copy to: click or type @dx,dy. Place more copies, Esc to end.',
+    'cad.p.angle': 'Rotation angle in degrees (counter-clockwise): type a number or click.',
+    'cad.p.mir1': 'First point of the mirror line.', 'cad.p.mir2': 'Second point of the mirror line.',
+    'cad.p.factor': 'Type the scale factor (2 = double, 0.5 = half).',
+    'cad.p.offDist': 'Offset distance <{d}>: type a value, or Enter to keep it.',
+    'cad.p.offPick': 'Pick the object to offset (line, rectangle, circle, arc, polyline).',
+    'cad.p.offSide': 'Click on the side to offset to.',
+    'cad.p.trim': 'Click the part of a line to cut away. Lines only: explode rectangles and polylines first.',
+    'cad.msg.measure': 'Distance {d} mm, ΔX {dx}, ΔY {dy}, angle {a}°',
+    'cad.msg.done': 'Done: {n} object(s)', 'cad.msg.exploded': '{n} object(s) exploded',
+    'cad.msg.cancel': 'Cancelled',
+    'cad.err.offsetDist': 'The offset distance must be above zero.',
+    'cad.err.offsetTooBig': 'The distance is larger than the object from the inside.',
+    'cad.err.offsetType': 'This object cannot be offset. Use a line, rectangle, circle, arc or polyline.',
+    'cad.err.trimType': 'Trim works on lines only. Explode the rectangle or polyline first (X).',
+    'cad.err.trimNone': 'Nothing crosses this line, so there is nothing to trim to.',
+    'cad.err.arc3': 'The three points are in a line. Pick another point.',
+    'cad.err.needBase': 'Pick a point first.', 'cad.err.badInput': 'Not understood: {t}',
+    'cad.err.unknownCmd': 'Unknown command: {t}', 'cad.err.factor': 'The factor must be above zero.',
+    'cad.err.scaleClick': 'Type the scale factor in the command line.', 'cad.err.radius': 'The radius must be above zero.',
+    'cad.err.nothingExplode': 'No rectangle or polyline among the selected objects.',
+    'cad.set.layer': 'Current layer for lines and shapes', 'cad.set.sides': 'Polygon sides', 'cad.set.offset': 'Offset distance',
+    'cad.layer.draft': 'General drafting',
+    'cad.type.circle': 'Circle', 'cad.type.arc': 'Arc', 'cad.type.pline': 'Polyline', 'cad.type.spline': 'Curve',
+    'cad.prop.length': 'Length', 'cad.prop.angle': 'Angle', 'cad.prop.dx': 'ΔX', 'cad.prop.dy': 'ΔY',
+    'cad.prop.width': 'Width', 'cad.prop.height': 'Height', 'cad.prop.perimeter': 'Perimeter', 'cad.prop.area': 'Area',
+    'cad.prop.radius': 'Radius', 'cad.prop.diameter': 'Diameter', 'cad.prop.circumference': 'Circumference', 'cad.prop.sweep': 'Included angle',
+    'cad.prop.vertices': 'Vertices',
+    'cad.snap.end': 'Endpoint', 'cad.snap.mid': 'Midpoint', 'cad.snap.center': 'Centre', 'cad.snap.quad': 'Quadrant',
+    'cad.snap.int': 'Intersection', 'cad.snap.ins': 'Insertion'
+  });
 
   /* ---------- strings ---------- */
   UA.addStrings('ar', {
@@ -89,7 +220,7 @@
     'cad.sel.none': 'لا يوجد تحديد',
     'cad.sel.count': '{n} عنصر محدد',
     'cad.type.wall': 'جدار',
-    'cad.type.line': 'خط خدمات',
+    'cad.type.line': 'خط',
     'cad.type.rect': 'غرفة',
     'cad.type.dim': 'بُعد',
     'cad.type.text': 'نص',
@@ -214,7 +345,7 @@
     'cad.sel.none': 'Nothing selected',
     'cad.sel.count': '{n} item(s) selected',
     'cad.type.wall': 'Wall',
-    'cad.type.line': 'Service line',
+    'cad.type.line': 'Line',
     'cad.type.rect': 'Room',
     'cad.type.dim': 'Dimension',
     'cad.type.text': 'Text',
@@ -321,7 +452,7 @@
     });
     return UA.h('label', { class: 'field' },
       UA.h('span', { class: 'field-label' }, label),
-      UA.h('span', { class: 'field-row' }, input, UA.h('span', { class: 'unit' }, unit)));
+      UA.h('span', { class: 'field-row' }, input, unit ? UA.h('span', { class: 'unit' }, unit) : null));
   }
 
   function textField(label, value, onValid) {
@@ -354,7 +485,14 @@
       ghost: null,         // symbol being dragged from the palette
       view: { x: DEFAULT_VIEW.x, y: DEFAULT_VIEW.y, w: DEFAULT_VIEW.w, h: DEFAULT_VIEW.h },
       justDragged: false,
-      set: { t: 200, doorW: 900, winW: 1200, text: 'Text', textH: 3 },
+      set: { t: 200, doorW: 900, winW: 1200, text: 'Text', textH: 3, sides: 6, offset: 500, layer: 'draft' },
+      cmd: null,           // current AutoCAD-style command (see the command engine below)
+      aids: (function () {
+        var a = UA.storage.get('cad.aids', null);
+        return { ortho: !!(a && a.ortho), osnap: !(a && a.osnap === false), grid: !(a && a.grid === false) };
+      })(),
+      snapHit: null, box: null, sketch: null, lastCmd: null, lastMsg: '',
+      cmdInput: null, cmdPrompt: null, cmdMsg: null, aidBtns: {},
       refresh: [],
       svg: null, toolBtns: {}, undoBtn: null, redoBtn: null, selBox: null, sheetBox: null,
       warnBox: null, statusCursor: null, statusHint: null, scaleLine: null, fileInput: null,
@@ -388,17 +526,325 @@
       if (tool === 'door') addEnt({ type: 'sym', sym: 'door', x: p.x, y: p.y, rot: 0, props: { width: st.set.doorW, t: st.set.t } });
       else addEnt({ type: 'sym', sym: 'window', x: p.x, y: p.y, rot: 0, props: { width: st.set.winW, t: st.set.t } });
     }
-    function completeDraw(tool, a, b) {
-      if (tool === 'room') {
-        var w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
-        if (w && h) addEnt({ type: 'rect', x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: w, h: h });
+    /* ---------- AutoCAD-style command engine (SPEC 8.2) ----------
+     * st.cmd = {name, step, pts:[], base, data:{}}. Points come from clicks (with object snap, grid snap and
+     * Ortho) or from the command line (typed values, parsed by UA.cad.draft). Each finished command is one
+     * apply(), so one undo step.
+     */
+    function aidsSave() { UA.storage.set('cad.aids', st.aids); }
+    function curLayer() { return st.set.layer || 'draft'; }
+    function isPointCmd(n) { return POINT_CMDS.indexOf(n) >= 0; }
+    function isSelCmd(n) { return SEL_CMDS.indexOf(n) >= 0; }
+
+    function newCmd(name) {
+      var c = { name: name, step: 'first', pts: [], base: null, data: { added: [] } };
+      if (isSelCmd(name)) c.step = st.sel.length ? (name === 'explode' || name === 'erase' ? 'select' : 'base') : 'select';
+      if (name === 'offset') { c.step = 'dist'; c.data.dist = st.set.offset; }
+      if (name === 'trim') c.step = 'pick';
+      return c;
+    }
+    // basePoint: the point a typed relative value is measured from
+    function basePoint() {
+      var c = st.cmd;
+      if (!c) return null;
+      if (c.base) return c.base;
+      if (c.pts.length) return c.pts[c.pts.length - 1];
+      return null;
+    }
+    function prompt() {
+      var c = st.cmd, n = c ? c.name : st.tool;
+      if (!c) {
+        if (n === 'sketch') return UA.t('cad.p.sketch');
+        if (n === 'trim') return UA.t('cad.p.trim');
+        return UA.t(HINT[n] || 'cad.p.idle', { t: st.set.t, name: '' });
+      }
+      var k = c.pts.length;
+      if (c.step === 'select') return UA.t('cad.p.select');
+      if (c.step === 'base') return UA.t('cad.p.base');
+      if (c.step === 'dest') return UA.t(c.name === 'copy' ? 'cad.p.copyDest' : 'cad.p.dest');
+      if (c.step === 'angle') return UA.t('cad.p.angle');
+      if (c.step === 'mir2') return UA.t('cad.p.mir2');
+      if (c.step === 'factor') return UA.t('cad.p.factor');
+      if (c.step === 'dist') return UA.t('cad.p.offDist', { d: c.data.dist });
+      if (c.step === 'pick') return UA.t(c.name === 'trim' ? 'cad.p.trim' : 'cad.p.offPick');
+      if (c.step === 'side') return UA.t('cad.p.offSide');
+      if (c.name === 'mirror') return UA.t('cad.p.mir1');
+      if (c.name === 'circle') return UA.t(k ? 'cad.p.radius' : 'cad.p.center');
+      if (c.name === 'polygon') return UA.t(k ? 'cad.p.polyR' : 'cad.p.center', { n: st.set.sides });
+      if (c.name === 'arc') return UA.t(['cad.p.arc1', 'cad.p.arc2', 'cad.p.arc3'][Math.min(k, 2)]);
+      if (c.name === 'measure') return UA.t(k ? 'cad.p.meas2' : 'cad.p.meas1');
+      if (!k) return UA.t('cad.p.first');
+      if (c.name === 'wall') return UA.t('cad.p.wallNext', { t: st.set.t });
+      if (c.name === 'dim') return UA.t('cad.p.dim2');
+      if (c.name === 'rect' || c.name === 'room') return UA.t('cad.p.corner2');
+      if (c.name === 'pline' || c.name === 'spline') return UA.t('cad.p.plNext');
+      return UA.t('cad.p.next');
+    }
+
+    // Build a new document from removals and additions, in one step for undo.
+    function edit(removeIds, adds, replace) {
+      var doc = removeIds && removeIds.length ? M.deleteEntities(present(), removeIds) : present();
+      var ids = [];
+      if (replace) {
+        doc = M.cloneDoc(doc);
+        Object.keys(replace).forEach(function (id) {
+          for (var i = 0; i < doc.entities.length; i++) {
+            if (String(doc.entities[i].id) === id) {
+              var keep = { id: doc.entities[i].id, layer: doc.entities[i].layer };
+              doc.entities[i] = Object.assign({}, replace[id], keep);
+            }
+          }
+        });
+      }
+      for (var j = 0; j < (adds || []).length; j++) {
+        var r = M.addEntity(doc, adds[j]);
+        if (r.errors && r.errors.length) { UA.toast(UA.t(r.errors[0].key, r.errors[0].vars)); continue; }
+        doc = r.doc; ids.push(r.id);
+      }
+      apply(doc);
+      return ids;
+    }
+    function addOne(ent) {
+      var ids = edit(null, [ent]);
+      return ids[0];
+    }
+
+    function startCmd(name) {
+      if (name === 'undo') { doUndo(); return; }
+      if (name === 'redo') { doRedo(); return; }
+      if (name === 'fit') { fitView(); return; }
+      if (name === 'erase' && st.sel.length) { doDeleteSel(); return; }
+      if (name === 'explode' && st.sel.length) { st.tool = 'explode'; doExplode(); setTool('select'); return; }
+      if (name === 'erase') name = 'delete';
+      st.lastCmd = name;
+      setTool(name);
+    }
+
+    function cancelCmd(quiet) {
+      var had = !!(st.cmd && (st.cmd.pts.length || st.cmd.base || st.cmd.step !== newCmd(st.cmd.name).step));
+      st.box = null; st.sketch = null;
+      if (st.cmd) st.cmd = newCmd(st.cmd.name);
+      if (!had && !quiet) {
+        // a second Esc leaves the tool, as in AutoCAD
+        if (st.tool !== 'select') setTool('select');
+        else if (st.sel.length) { st.sel = []; renderSelection(); }
+      }
+      renderCanvas(); renderHint();
+    }
+
+    function finishCmd() {
+      var c = st.cmd;
+      if (!c) { if (st.lastCmd && st.tool === 'select') startCmd(st.lastCmd); return; }
+      if (c.step === 'select') {
+        if (!st.sel.length) { UA.toast(UA.t('cad.nothingSelected')); return; }
+        if (c.name === 'explode') { doExplode(); st.cmd = newCmd(c.name); renderAll(); return; }
+        if (c.name === 'erase') { doDeleteSel(); st.cmd = newCmd(c.name); return; }
+        c.step = 'base'; renderCanvas(); renderHint(); return;
+      }
+      if (c.step === 'dist') { c.step = 'pick'; renderHint(); return; }
+      if ((c.name === 'pline' || c.name === 'spline') && c.pts.length >= 2) {
+        addOne({ type: c.name, layer: curLayer(), pts: c.pts.map(function (q) { return [q.x, q.y]; }), closed: false });
+      }
+      st.cmd = newCmd(c.name);
+      renderCanvas(); renderHint();
+    }
+
+    function closeShape() {
+      var c = st.cmd;
+      if (!c) return false;
+      if ((c.name === 'pline' || c.name === 'spline') && c.pts.length >= 3) {
+        addOne({ type: c.name, layer: curLayer(), pts: c.pts.map(function (q) { return [q.x, q.y]; }), closed: true });
+        st.cmd = newCmd(c.name); renderCanvas(); renderHint(); return true;
+      }
+      if ((c.name === 'line' || c.name === 'wall') && c.pts.length >= 3) {
+        var a = c.pts[c.pts.length - 1], b = c.pts[0];
+        addOne(c.name === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+          : { type: 'line', layer: curLayer(), x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        st.cmd = newCmd(c.name); renderCanvas(); renderHint(); return true;
+      }
+      return false;
+    }
+    function undoVertex() {
+      var c = st.cmd;
+      if (!c || !c.pts.length) return false;
+      if ((c.name === 'line' || c.name === 'wall') && c.data.added.length) {
+        var id = c.data.added.pop();
+        apply(M.deleteEntities(present(), [id]));
+      }
+      c.pts.pop();
+      renderCanvas(); renderHint();
+      return true;
+    }
+
+    // A point for the current command (from a click or the command line).
+    function feedPoint(p) {
+      var c = st.cmd;
+      if (!c) return;
+      var n = c.name;
+      if (n === 'line' || n === 'wall') {
+        c.pts.push(p);
+        if (c.pts.length >= 2) {
+          var a = c.pts[c.pts.length - 2];
+          if (a.x === p.x && a.y === p.y) { c.pts.pop(); return; }
+          var id = addOne(n === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: p.x, y2: p.y }
+            : { type: 'line', layer: curLayer(), x1: a.x, y1: a.y, x2: p.x, y2: p.y });
+          if (id !== undefined) c.data.added.push(id);
+        }
+      } else if (n === 'dim' || n === 'measure') {
+        c.pts.push(p);
+        if (c.pts.length === 2) {
+          var q0 = c.pts[0];
+          if (n === 'dim') { if (q0.x !== p.x || q0.y !== p.y) addOne({ type: 'dim', x1: q0.x, y1: q0.y, x2: p.x, y2: p.y }); }
+          else showMeasure(q0, p);
+          st.cmd = newCmd(n);
+        }
+      } else if (n === 'rect' || n === 'room') {
+        c.pts.push(p);
+        if (c.pts.length === 2) {
+          var r0 = c.pts[0], w = Math.abs(p.x - r0.x), h = Math.abs(p.y - r0.y);
+          if (w && h) addOne({ type: 'rect', layer: n === 'room' ? 'walls' : curLayer(), x: Math.min(r0.x, p.x), y: Math.min(r0.y, p.y), w: w, h: h });
+          st.cmd = newCmd(n);
+        }
+      } else if (n === 'pline' || n === 'spline') {
+        var last = c.pts[c.pts.length - 1];
+        if (!last || last.x !== p.x || last.y !== p.y) c.pts.push(p);
+      } else if (n === 'circle') {
+        if (!c.pts.length) c.pts.push(p);
+        else makeCircle(Math.hypot(p.x - c.pts[0].x, p.y - c.pts[0].y));
+      } else if (n === 'polygon') {
+        if (!c.pts.length) c.pts.push(p);
+        else makePolygon(p);
+      } else if (n === 'arc') {
+        c.pts.push(p);
+        if (c.pts.length === 3) {
+          var arc = D.arcFrom3(c.pts[0], c.pts[1], c.pts[2]);
+          if (!arc) { UA.toast(UA.t('cad.err.arc3')); c.pts.pop(); }
+          else { addOne(Object.assign({ type: 'arc', layer: curLayer() }, arc)); st.cmd = newCmd(n); }
+        }
+      } else if (isSelCmd(n)) {
+        if (c.step === 'base') {
+          c.base = p;
+          c.step = n === 'rotate' ? 'angle' : n === 'mirror' ? 'mir2' : n === 'scale' ? 'factor' : 'dest';
+        } else if (c.step === 'dest') {
+          transformSel(n, c.base, p, null, n === 'copy');
+          if (n !== 'copy') st.cmd = newCmd(n);
+        } else if (c.step === 'angle') {
+          transformSel('rotate', c.base, null, D.userAngle(c.base, p), false);
+          st.cmd = newCmd(n);
+        } else if (c.step === 'mir2') {
+          if (p.x === c.base.x && p.y === c.base.y) return;
+          transformSel('mirror', c.base, p, null, true);
+          st.cmd = newCmd(n);
+        } else if (c.step === 'factor') {
+          UA.toast(UA.t('cad.err.scaleClick'));
+        }
+      }
+      renderCanvas(); renderHint();
+    }
+
+    function makeCircle(r) {
+      var c = st.cmd;
+      if (!(r > 0)) { UA.toast(UA.t('cad.err.radius')); return; }
+      addOne({ type: 'circle', layer: curLayer(), cx: c.pts[0].x, cy: c.pts[0].y, r: r });
+      st.cmd = newCmd('circle');
+    }
+    function makePolygon(vertex) {
+      var c = st.cmd;
+      if (vertex.x === c.pts[0].x && vertex.y === c.pts[0].y) return;
+      addOne({ type: 'pline', layer: curLayer(), pts: D.polygonPts(c.pts[0], vertex, st.set.sides), closed: true });
+      st.cmd = newCmd('polygon');
+    }
+    function showMeasure(a, b) {
+      var m = D.measure(a, b);
+      var text = UA.t('cad.msg.measure', { d: UA.fmt(m.dist, 0), dx: UA.fmt(m.dx, 0), dy: UA.fmt(m.dy, 0), a: UA.fmt(m.angle, 1) });
+      st.lastMsg = text;
+      st.cmdMsg.textContent = text;
+      UA.toast(text);
+    }
+
+    // move / copy / rotate / mirror / scale of the selection, as one undo step
+    function transformSel(kind, a, b, value, copy) {
+      var op = D.transformOp(kind, a, b, value);
+      if (!op) return;
+      var doc = present();
+      var adds = [], replace = {};
+      st.sel.forEach(function (id) {
+        var e = M.findEntity(doc, id);
+        if (!e) return;
+        var t = D.transformEntity(e, op.T, op.info);
+        if (!t) return;
+        if (copy) adds.push(t); else replace[String(id)] = t;
+      });
+      var ids = edit(null, adds, copy ? null : replace);
+      if (copy && kind === 'mirror' && ids.length) st.sel = ids;
+      UA.toast(UA.t('cad.msg.done', { n: copy ? ids.length : Object.keys(replace).length }));
+    }
+
+    function doExplode() {
+      var doc = present();
+      var remove = [], adds = [];
+      st.sel.forEach(function (id) {
+        var e = M.findEntity(doc, id);
+        var parts = e ? D.explodeEntity(e) : null;
+        if (parts && parts.length) { remove.push(id); adds = adds.concat(parts); }
+      });
+      if (!remove.length) { UA.toast(UA.t('cad.err.nothingExplode')); return; }
+      st.sel = [];
+      edit(remove, adds);
+      UA.toast(UA.t('cad.msg.exploded', { n: remove.length }));
+    }
+
+    // Typed input from the command line.
+    function feedText(raw) {
+      var parsed = D.parseInput(raw);
+      var c = st.cmd;
+      st.cmdMsg.textContent = '';
+      if (parsed.kind === 'enter') { finishCmd(); return; }
+      if (parsed.kind === 'bad') { UA.toast(UA.t('cad.err.badInput', { t: raw })); return; }
+      if (parsed.kind === 'word') {
+        if (c && parsed.w === 'C' && closeShape()) return;
+        if (c && parsed.w === 'U' && c.pts.length && undoVertex()) return;
+        if (parsed.cmd) { startCmd(parsed.cmd); return; }
+        UA.toast(UA.t('cad.err.unknownCmd', { t: raw }));
         return;
       }
-      if (a.x === b.x && a.y === b.y) return;
-      var base = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-      if (tool === 'line') addEnt(Object.assign({ type: 'line' }, base));
-      else if (tool === 'wall') addEnt(Object.assign({ type: 'wall', t: st.set.t }, base));
-      else if (tool === 'dim') addEnt(Object.assign({ type: 'dim' }, base));
+      if (!c) { UA.toast(UA.t('cad.err.needBase')); return; }
+      // numbers that are not points in this step
+      if (parsed.kind === 'num' || parsed.kind === 'diam') {
+        var v = parsed.v;
+        if (c.name === 'circle' && c.pts.length) { makeCircle(parsed.kind === 'diam' ? v / 2 : v); renderCanvas(); renderHint(); return; }
+        if (c.name === 'polygon' && c.pts.length) { makePolygon(D.polarPoint(c.pts[0], v, 90)); renderCanvas(); renderHint(); return; }
+        if (c.step === 'angle') { transformSel('rotate', c.base, null, v, false); st.cmd = newCmd(c.name); renderCanvas(); renderHint(); return; }
+        if (c.step === 'factor') {
+          if (!(v > 0)) { UA.toast(UA.t('cad.err.factor')); return; }
+          transformSel('scale', c.base, null, v, false); st.cmd = newCmd(c.name); renderCanvas(); renderHint(); return;
+        }
+        if (c.step === 'dist') {
+          if (!(v > 0)) { UA.toast(UA.t('cad.err.offsetDist')); return; }
+          c.data.dist = v; st.set.offset = v; c.step = 'pick'; renderHint(); return;
+        }
+        if (parsed.kind === 'diam') { UA.toast(UA.t('cad.err.badInput', { t: raw })); return; }
+      }
+      if (c.step === 'select' || c.step === 'pick' || c.step === 'side') { UA.toast(UA.t('cad.err.badInput', { t: raw })); return; }
+      var p = D.resolvePoint(parsed, basePoint(), st.cursor, st.aids.ortho);
+      if (!p) { UA.toast(UA.t('cad.err.needBase')); return; }
+      feedPoint(p);
+    }
+
+    // Snapped point under the pointer: object snap first, then grid, then Ortho from the base point.
+    function pointAt(cx, cy) {
+      var raw = toModel(cx, cy);
+      if (!raw) return null;
+      var doc = present();
+      st.snapHit = null;
+      if (st.aids.osnap && st.tool !== 'pan' && st.tool !== 'select') {
+        var s = D.findSnap(doc, raw, 12 / raw.s);
+        if (s) { st.snapHit = s; return { x: s.x, y: s.y, s: raw.s, raw: raw }; }
+      }
+      var p = st.aids.grid ? M.snapPoint(raw.x, raw.y, doc.grid) : { x: raw.x, y: raw.y };
+      var b = basePoint();
+      if (st.aids.ortho && b && st.cmd && (st.cmd.pts.length || st.cmd.base)) p = D.orthoPoint(b, p);
+      return { x: p.x, y: p.y, s: raw.s, raw: raw };
     }
 
     /* ---------- view and coordinates ---------- */
@@ -486,14 +932,99 @@
       if (st.tool === 'window') return { type: 'sym', sym: 'window', x: p.x, y: p.y, rot: 0, props: { width: st.set.winW, t: st.set.t }, layer: 'walls' };
       return null;
     }
-    function rubberEntity() {
-      if (!st.pending || !st.cursor || DRAW_TOOLS.indexOf(st.tool) < 0) return null;
-      var a = st.pending, b = st.cursor;
-      if (st.tool === 'room') return { type: 'rect', x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(b.x - a.x), h: Math.abs(b.y - a.y), layer: 'walls' };
-      var base = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
-      if (st.tool === 'line') return Object.assign({ type: 'line', layer: 'services' }, base);
-      if (st.tool === 'wall') return Object.assign({ type: 'wall', t: st.set.t, layer: 'walls' }, base);
-      return Object.assign({ type: 'dim', layer: 'dimensions' }, base);
+    // what the current command would add or change, drawn faded on the canvas
+    function previewEntities() {
+      var c = st.cmd, q = st.cursor, out = [];
+      var doc = present();
+      if (st.sketch && st.sketch.length > 1) out.push({ type: 'pline', layer: curLayer(), pts: st.sketch, closed: false });
+      if (!c || !q) return out;
+      var k = c.pts.length, last = k ? c.pts[k - 1] : null, lay = curLayer();
+      var seg = function (type, a, b, layer) { return { type: type, layer: layer, x1: a.x, y1: a.y, x2: b.x, y2: b.y, t: st.set.t }; };
+      if (last && (c.name === 'line' || c.name === 'measure')) out.push(seg('line', last, q, c.name === 'measure' ? 'dimensions' : lay));
+      else if (last && c.name === 'wall') out.push(seg('wall', last, q, 'walls'));
+      else if (last && c.name === 'dim') out.push(seg('dim', last, q, 'dimensions'));
+      else if (last && (c.name === 'rect' || c.name === 'room')) {
+        out.push({ type: 'rect', layer: c.name === 'room' ? 'walls' : lay, x: Math.min(last.x, q.x), y: Math.min(last.y, q.y), w: Math.abs(q.x - last.x), h: Math.abs(q.y - last.y) });
+      } else if (k && (c.name === 'pline' || c.name === 'spline')) {
+        out.push({ type: c.name, layer: lay, pts: c.pts.concat([q]).map(function (z) { return [z.x, z.y]; }), closed: false });
+      } else if (k && c.name === 'circle') {
+        var r = Math.hypot(q.x - c.pts[0].x, q.y - c.pts[0].y);
+        if (r > 0) out.push({ type: 'circle', layer: lay, cx: c.pts[0].x, cy: c.pts[0].y, r: r });
+      } else if (k && c.name === 'polygon' && (q.x !== c.pts[0].x || q.y !== c.pts[0].y)) {
+        out.push({ type: 'pline', layer: lay, pts: D.polygonPts(c.pts[0], q, st.set.sides), closed: true });
+      } else if (k && c.name === 'arc') {
+        var arc = k === 2 ? D.arcFrom3(c.pts[0], c.pts[1], q) : null;
+        out.push(arc ? Object.assign({ type: 'arc', layer: lay }, arc) : seg('line', last, q, lay));
+      } else if (c.base && isSelCmd(c.name) && c.step !== 'factor') {
+        var op = c.step === 'dest' ? D.transformOp('move', c.base, q)
+          : c.step === 'angle' ? D.transformOp('rotate', c.base, null, D.userAngle(c.base, q))
+          : c.step === 'mir2' && (q.x !== c.base.x || q.y !== c.base.y) ? D.transformOp('mirror', c.base, q) : null;
+        if (op) st.sel.forEach(function (id) {
+          var e = M.findEntity(doc, id);
+          var t = e ? D.transformEntity(e, op.T, op.info) : null;
+          if (t) out.push(t);
+        });
+      } else if (c.name === 'offset' && c.step === 'side') {
+        var tg = M.findEntity(doc, c.data.target);
+        var o = tg ? D.offsetEntity(tg, c.data.dist, q) : null;
+        if (o && o.ent) out.push(o.ent);
+      }
+      return out;
+    }
+
+    function overlay(svg, doc, n) {
+      var px = pxToMm();
+      previewEntities().forEach(function (e) {
+        e.layer = e.layer || 'draft';
+        M.primitives(doc, e).forEach(function (p) {
+          var node = primEl(p, M.colourOf(e.layer), n);
+          node.setAttribute('opacity', '0.55');
+          svg.appendChild(node);
+        });
+      });
+      var c = st.cmd, q = st.cursor, b = basePoint();
+      // helper line from the base point (move, copy, rotate, mirror)
+      if (c && c.base && q && isSelCmd(c.name)) {
+        svg.appendChild(svgNode('line', { x1: c.base.x, y1: c.base.y, x2: q.x, y2: q.y, stroke: '#0b6e69',
+          'stroke-width': 1.2, 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke' }));
+      }
+      // selection box: window solid blue, crossing dashed green
+      if (st.box) {
+        var bx = st.box;
+        svg.appendChild(svgNode('rect', {
+          x: Math.min(bx.a.x, bx.b.x), y: Math.min(bx.a.y, bx.b.y), width: Math.abs(bx.b.x - bx.a.x), height: Math.abs(bx.b.y - bx.a.y),
+          fill: bx.crossing ? 'rgba(46,125,50,0.08)' : 'rgba(29,79,122,0.08)', stroke: bx.crossing ? '#2e7d32' : '#1d4f7a',
+          'stroke-width': 1.2, 'stroke-dasharray': bx.crossing ? '6 4' : 'none', 'vector-effect': 'non-scaling-stroke'
+        }));
+      }
+      // object snap marker: square endpoint, triangle midpoint, circle centre, diamond quadrant, X intersection
+      if (st.snapHit) {
+        var s = st.snapHit, h = 6 * px, node;
+        var st2 = { fill: 'none', stroke: '#d97706', 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' };
+        if (s.kind === 'mid') node = svgNode('polygon', { points: [s.x, s.y - h, s.x + h, s.y + h, s.x - h, s.y + h].join(' ') });
+        else if (s.kind === 'center') node = svgNode('circle', { cx: s.x, cy: s.y, r: h });
+        else if (s.kind === 'quad') node = svgNode('polygon', { points: [s.x, s.y - h, s.x + h, s.y, s.x, s.y + h, s.x - h, s.y].join(' ') });
+        else if (s.kind === 'int') node = svgNode('path', { d: 'M' + (s.x - h) + ' ' + (s.y - h) + 'L' + (s.x + h) + ' ' + (s.y + h) + 'M' + (s.x + h) + ' ' + (s.y - h) + 'L' + (s.x - h) + ' ' + (s.y + h) });
+        else node = svgNode('rect', { x: s.x - h, y: s.y - h, width: 2 * h, height: 2 * h });
+        Object.keys(st2).forEach(function (k2) { node.setAttribute(k2, st2[k2]); });
+        svg.appendChild(node);
+        readout(svg, s.x + 10 * px, s.y + 22 * px, UA.t('cad.snap.' + s.kind), '#d97706');
+      }
+      // dynamic readout: length and angle from the base point (radius for circles)
+      if (c && q && b && (isPointCmd(c.name) || (c.base && (c.step === 'dest' || c.step === 'angle')))) {
+        var m = D.measure(b, q);
+        var label = c.name === 'circle' && c.pts.length ? 'R ' + Math.round(m.dist)
+          : c.step === 'angle' ? '∠ ' + UA.fmt(m.angle, 1) + '°'
+          : 'L ' + Math.round(m.dist) + '  ∠ ' + UA.fmt(m.angle, 1) + '°';
+        readout(svg, q.x + 12 * px, q.y - 12 * px, label, '#0b3d66');
+      }
+    }
+    function readout(svg, x, y, text, col) {
+      var px = pxToMm();
+      var tnode = svgNode('text', { x: x, y: y, 'font-size': 12 * px, 'font-family': FONT, fill: col,
+        stroke: '#ffffff', 'stroke-width': 3 * px, 'paint-order': 'stroke' });
+      tnode.textContent = text;
+      svg.appendChild(tnode);
     }
 
     function renderCanvas() {
@@ -541,20 +1072,7 @@
           svg.appendChild(node);
         });
       }
-      var rb = rubberEntity();
-      if (rb) {
-        M.primitives(doc, rb).forEach(function (p) {
-          var node = primEl(p, M.colourOf(rb.layer), n);
-          node.setAttribute('opacity', '0.6');
-          svg.appendChild(node);
-        });
-      }
-      if (st.tool === 'move' && st.moveBase && st.cursor) {
-        svg.appendChild(svgNode('line', {
-          x1: st.moveBase.x, y1: st.moveBase.y, x2: st.cursor.x, y2: st.cursor.y,
-          stroke: '#0b6e69', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke'
-        }));
-      }
+      overlay(svg, doc, n);
     }
 
     /* ---------- side panels and sheet preview ---------- */
@@ -598,9 +1116,11 @@
         }
       } else if (e.type === 'dim') {
         box.appendChild(UA.h('p', { class: 'mono' }, M.dimensionInfo(e.x1, e.y1, e.x2, e.y2).text));
-      } else if (e.type === 'rect') {
-        box.appendChild(UA.h('p', { class: 'mono' }, Math.round(e.w) + ' x ' + Math.round(e.h) + ' mm'));
       }
+      var props = D.properties(e);
+      if (props.length) box.appendChild(UA.resultTable(props.map(function (x) {
+        return { label: UA.t(x.key), value: x.value, unit: x.unit, digits: x.digits };
+      })));
       box.appendChild(actions);
     }
 
@@ -626,16 +1146,17 @@
     }
 
     function renderHint() {
-      var vars = { t: st.set.t, name: '' };
-      var key = HINT[st.tool] || HINT.select;
+      var text;
       if (st.tool === 'sym' && st.sym) {
         var def = SYM.get(st.sym);
-        vars.name = def ? nameOf(def) : st.sym;
-        key = 'cad.armed';
+        text = UA.t('cad.armed', { name: def ? nameOf(def) : st.sym });
+      } else {
+        text = prompt();
       }
-      if (st.tool === 'move' && st.moveBase) key = 'cad.hint.moveBase';
-      st.statusHint.textContent = UA.t(key, vars);
-      st.statusCursor.textContent = st.cursor ? UA.t('cad.cursor', { x: Math.round(st.cursor.x), y: Math.round(st.cursor.y) }) : '';
+      st.statusHint.textContent = text;
+      if (st.cmdPrompt) st.cmdPrompt.textContent = text;
+      // cursor in user coordinates: Y up, as in AutoCAD
+      st.statusCursor.textContent = st.cursor ? UA.t('cad.cursor', { x: Math.round(st.cursor.x), y: Math.round(-st.cursor.y) }) : '';
     }
 
     function updateTools() {
@@ -650,6 +1171,10 @@
       st.tool = t;
       st.pending = null;
       st.moveBase = null;
+      st.box = null;
+      st.sketch = null;
+      st.cmd = (isPointCmd(t) || isSelCmd(t) || t === 'offset' || t === 'trim') ? newCmd(t) : null;
+      if (isPointCmd(t) || t === 'sketch' || t === 'offset' || t === 'trim') st.snapHit = null;
       if (t !== 'sym') st.sym = null;
       updateTools();
       renderHint();
@@ -657,6 +1182,7 @@
     }
 
     function armSym(id) {
+      st.cmd = null;
       st.tool = 'sym';
       st.sym = id;
       st.pending = null;
@@ -745,51 +1271,85 @@
     }
 
     /* ---------- pointer handling on the canvas ---------- */
+    function hitAt(p) {
+      var raw = p.raw || p;
+      return M.hitTest(present(), raw.x, raw.y, 10 / p.s);
+    }
+    function startPan(ev, p) { st.drag = { mode: 'pan', cx: ev.clientX, cy: ev.clientY, vx: st.view.x, vy: st.view.y, s: p.s }; }
+
     function onDown(ev) {
-      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      var p = toModel(ev.clientX, ev.clientY);
+      var p = pointAt(ev.clientX, ev.clientY);
       if (!p) return;
       try { st.svg.focus({ preventScroll: true }); } catch (err) { /* focus is optional */ }
       try { st.svg.setPointerCapture(ev.pointerId); } catch (err) { /* capture is optional */ }
+      // middle button pans in any tool, as in AutoCAD
+      if (ev.pointerType === 'mouse' && ev.button === 1) { ev.preventDefault(); startPan(ev, p); return; }
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       var doc = present();
-      var sp = M.snapPoint(p.x, p.y, doc.grid);
-      st.cursor = sp;
-      st.downAt = { cx: ev.clientX, cy: ev.clientY, moved: false };
-      var tol = 10 / p.s;
-      var t = st.tool;
+      st.cursor = { x: p.x, y: p.y };
+      st.downAt = { cx: ev.clientX, cy: ev.clientY, moved: false, p: p, mouse: ev.pointerType === 'mouse' };
+      var t = st.tool, c = st.cmd;
 
-      if (t === 'pan') { st.drag = { mode: 'pan', cx: ev.clientX, cy: ev.clientY, vx: st.view.x, vy: st.view.y, s: p.s }; return; }
+      if (t === 'pan') { startPan(ev, p); return; }
       if (t === 'delete') {
-        var victim = M.hitTest(doc, p.x, p.y, tol);
+        var victim = hitAt(p);
         if (victim !== null) apply(M.deleteEntities(doc, [victim]));
         else UA.toast(UA.t('cad.nothingSelected'));
         return;
       }
-      if (t === 'door' || t === 'window') { placeAsset(t, sp); return; }
-      if (t === 'text') { addEnt({ type: 'text', x: sp.x, y: sp.y, text: st.set.text || 'Text', h: st.set.textH }); return; }
-      if (t === 'sym') { if (st.sym) placeSym(st.sym, sp); return; }
-      if (DRAW_TOOLS.indexOf(t) >= 0) {
-        if (st.pending) { var a = st.pending; st.pending = null; completeDraw(t, a, sp); }
-        else st.pending = sp;
-        renderCanvas();
-        renderHint();
+      if (t === 'door' || t === 'window') { placeAsset(t, p); return; }
+      if (t === 'text') { addEnt({ type: 'text', x: p.x, y: p.y, text: st.set.text || 'Text', h: st.set.textH }); return; }
+      if (t === 'sym') { if (st.sym) placeSym(st.sym, p); return; }
+      if (t === 'sketch') { st.sketch = [[p.x, p.y]]; st.drag = { mode: 'sketch' }; return; }
+      if (c && isPointCmd(c.name)) { feedPoint({ x: p.x, y: p.y }); st.drag = { mode: 'draw' }; return; }
+
+      if (c && c.name === 'trim') {
+        var tid = hitAt(p);
+        if (tid === null) { UA.toast(UA.t('cad.nothingSelected')); return; }
+        var r = D.trimLine(doc, M.findEntity(doc, tid), p.raw);
+        if (r.err) { UA.toast(UA.t(r.err)); return; }
+        edit([tid], r.lines);
         return;
       }
-      // select and move
-      if (t === 'move' && st.moveBase) {
-        var dx = sp.x - st.moveBase.x, dy = sp.y - st.moveBase.y;
-        st.moveBase = null;
-        if (dx || dy) apply(M.moveEntities(doc, st.sel, dx, dy));
-        else { renderCanvas(); renderHint(); }
+      if (c && c.name === 'offset') {
+        if (c.step === 'dist') c.step = 'pick';
+        if (c.step === 'pick') {
+          var oid = hitAt(p);
+          if (oid === null) { UA.toast(UA.t('cad.nothingSelected')); return; }
+          c.data.target = oid; c.step = 'side'; st.sel = [oid];
+          renderSelection(); renderCanvas(); renderHint(); return;
+        }
+        if (c.step === 'side') {
+          var tgt = M.findEntity(doc, c.data.target);
+          var o = tgt ? D.offsetEntity(tgt, c.data.dist, p.raw) : { err: 'cad.nothingSelected' };
+          if (o.err) { UA.toast(UA.t(o.err)); return; }
+          addOne(o.ent);
+          c.step = 'pick'; st.sel = [];
+          renderSelection(); renderCanvas(); renderHint(); return;
+        }
+      }
+      if (c && isSelCmd(c.name) && c.step !== 'select') {
+        feedPoint({ x: p.x, y: p.y });
         return;
       }
-      var hit = M.hitTest(doc, p.x, p.y, tol);
+
+      // selecting: select tool, or the selection step of a modify command
+      var hit = hitAt(p);
       if (hit === null) {
-        st.sel = [];
-        st.drag = { mode: 'pan', cx: ev.clientX, cy: ev.clientY, vx: st.view.x, vy: st.view.y, s: p.s };
-        renderSelection();
-        renderCanvas();
-        renderHint();
+        if (st.downAt.mouse) st.drag = { mode: 'box', a: p.raw, ax: ev.clientX };
+        else { if (!c && !ev.shiftKey) st.sel = []; startPan(ev, p); }
+        renderSelection(); renderCanvas(); renderHint();
+        return;
+      }
+      if (c && c.step === 'select') {
+        // move/copy keep the old tap-object-then-destination behaviour; others collect a selection
+        if ((c.name === 'move' || c.name === 'copy') && !st.sel.length) {
+          st.sel = [hit];
+          st.drag = { mode: 'item', start: { x: p.x, y: p.y }, ids: [hit], tapBase: true };
+        } else {
+          st.sel = st.sel.indexOf(hit) >= 0 ? st.sel.filter(function (x) { return x !== hit; }) : st.sel.concat([hit]);
+        }
+        renderSelection(); renderCanvas(); renderHint();
         return;
       }
       if (ev.shiftKey) {
@@ -797,20 +1357,15 @@
       } else if (st.sel.indexOf(hit) < 0) {
         st.sel = [hit];
       }
-      st.drag = { mode: 'item', start: sp, ids: st.sel.slice() };
-      renderSelection();
-      renderCanvas();
-      renderHint();
+      st.drag = { mode: 'item', start: { x: p.x, y: p.y }, ids: st.sel.slice() };
+      renderSelection(); renderCanvas(); renderHint();
     }
 
     function onMove(ev) {
-      var p = toModel(ev.clientX, ev.clientY);
+      var p = pointAt(ev.clientX, ev.clientY);
       if (!p) return;
-      var sp = M.snapPoint(p.x, p.y, present().grid);
-      st.cursor = sp;
-      if (st.downAt && !st.downAt.moved && Math.hypot(ev.clientX - st.downAt.cx, ev.clientY - st.downAt.cy) > 6) {
-        st.downAt.moved = true;
-      }
+      st.cursor = { x: p.x, y: p.y };
+      if (st.downAt && !st.downAt.moved && Math.hypot(ev.clientX - st.downAt.cx, ev.clientY - st.downAt.cy) > 6) st.downAt.moved = true;
       var d = st.drag;
       if (d && d.mode === 'pan') {
         st.view.x = d.vx - (ev.clientX - d.cx) / d.s;
@@ -818,9 +1373,17 @@
         renderCanvas();
         return;
       }
+      if (d && d.mode === 'sketch') {
+        var lastS = st.sketch[st.sketch.length - 1];
+        var rp = p.raw;
+        if (Math.hypot(rp.x - lastS[0], rp.y - lastS[1]) * p.s >= 2) st.sketch.push([rp.x, rp.y]);
+        renderCanvas();
+        return;
+      }
+      if (d && d.mode === 'box') { st.box = { a: d.a, b: p.raw, crossing: ev.clientX < d.ax }; renderCanvas(); return; }
       if (d && d.mode === 'item') {
         if (st.downAt && st.downAt.moved && d.ids.length) {
-          var dx = sp.x - d.start.x, dy = sp.y - d.start.y;
+          var dx = p.x - d.start.x, dy = p.y - d.start.y;
           st.preview = (dx || dy) ? M.moveEntities(present(), d.ids, dx, dy) : null;
         }
         renderCanvas();
@@ -835,21 +1398,38 @@
       st.drag = null;
       var down = st.downAt;
       st.downAt = null;
-      var p = toModel(ev.clientX, ev.clientY);
-      var sp = p ? M.snapPoint(p.x, p.y, present().grid) : null;
+      var p = pointAt(ev.clientX, ev.clientY);
+      if (d && d.mode === 'sketch') {
+        var pts = st.sketch || [];
+        st.sketch = null;
+        var tol = p ? 1.5 / p.s : 1;
+        var simple = D.simplify(pts, tol);
+        if (simple.length >= 2) addOne({ type: 'pline', layer: curLayer(), pts: simple, closed: false });
+        else renderCanvas();
+        return;
+      }
+      if (d && d.mode === 'box') {
+        var box = st.box;
+        st.box = null;
+        if (box && down && down.moved) {
+          var ids = D.entitiesInBox(present(), box.a, box.b, box.crossing);
+          st.sel = ev.shiftKey || st.cmd ? st.sel.concat(ids.filter(function (id) { return st.sel.indexOf(id) < 0; })) : ids;
+        } else if (!st.cmd && !ev.shiftKey) {
+          st.sel = [];
+        }
+        renderSelection(); renderCanvas(); renderHint();
+        return;
+      }
       if (d && d.mode === 'item') {
         var moved = st.preview;
         st.preview = null;
-        if (moved) { apply(moved); return; }
-        if (st.tool === 'move' && !(down && down.moved)) {
-          st.moveBase = d.start;
-        }
+        if (moved) { apply(moved); if (st.cmd) st.cmd = newCmd(st.cmd.name); renderHint(); return; }
+        if (d.tapBase && st.cmd) { st.cmd.base = d.start; st.cmd.step = 'dest'; }
       }
       st.preview = null;
-      if (DRAW_TOOLS.indexOf(st.tool) >= 0 && st.pending && sp && down && down.moved) {
-        var a = st.pending;
-        st.pending = null;
-        completeDraw(st.tool, a, sp);
+      // press-drag-release draws the second point of a two-point tool
+      if (d && d.mode === 'draw' && p && down && down.moved && st.cmd && isPointCmd(st.cmd.name)) {
+        feedPoint({ x: p.x, y: p.y });
         return;
       }
       renderCanvas();
@@ -860,6 +1440,8 @@
       st.drag = null;
       st.downAt = null;
       st.preview = null;
+      st.box = null;
+      st.sketch = null;
       renderCanvas();
     }
 
@@ -906,25 +1488,52 @@
       UA.h('h1', null, UA.t('cad.title')),
       UA.h('p', null, UA.t('cad.intro'))));
 
-    // toolbar
-    var toolbar = UA.h('div', { class: 'cad-toolbar', role: 'toolbar', 'aria-label': UA.t('cad.toolbar') });
-    TOOLS.forEach(function (t) {
+    // toolbar: Draw, Modify and Drafting aids groups. Each button shows its AutoCAD shortcut.
+    function toolBtn(t) {
       var b = UA.h('button', {
         type: 'button', class: 'btn cad-tool', 'aria-pressed': 'false', 'data-tool': t[0],
-        onclick: function () { setTool(t[0]); }
-      }, UA.t(t[1]));
+        title: t[2] ? UA.t(t[1]) + ' (' + t[2] + ')' : UA.t(t[1]),
+        onclick: function () { startCmd(t[0]); }
+      }, UA.t(t[1]), t[2] ? UA.h('span', { class: 'cad-key' }, t[2]) : null);
       st.toolBtns[t[0]] = b;
-      toolbar.appendChild(b);
-    });
+      return b;
+    }
+    function aidBtn(key, labelKey) {
+      var b = UA.h('button', {
+        type: 'button', class: 'btn cad-tool cad-aid', 'aria-pressed': st.aids[key] ? 'true' : 'false',
+        onclick: function () { toggleAid(key); }
+      }, UA.t(labelKey));
+      st.aidBtns[key] = b;
+      return b;
+    }
+    function toggleAid(key) {
+      st.aids[key] = !st.aids[key];
+      aidsSave();
+      var b = st.aidBtns[key];
+      if (b) { b.setAttribute('aria-pressed', st.aids[key] ? 'true' : 'false'); b.classList.toggle('is-active', st.aids[key]); }
+      var name = UA.t({ ortho: 'cad.aid.ortho', osnap: 'cad.aid.osnap', grid: 'cad.aid.grid' }[key]);
+      UA.toast(UA.t(st.aids[key] ? 'cad.aid.on' : 'cad.aid.off', { name: name }));
+      st.snapHit = null;
+      renderCanvas();
+    }
     st.undoBtn = UA.button(UA.t('cad.undo'), doUndo, 'ghost');
     st.redoBtn = UA.button(UA.t('cad.redo'), doRedo, 'ghost');
-    toolbar.appendChild(UA.h('span', { class: 'cad-sep', 'aria-hidden': 'true' }));
-    toolbar.appendChild(st.undoBtn);
-    toolbar.appendChild(st.redoBtn);
+    st.undoBtn.classList.add('cad-tool'); st.redoBtn.classList.add('cad-tool');
+    var toolbar = UA.h('div', { class: 'cad-toolbar', role: 'toolbar', 'aria-label': UA.t('cad.toolbar') },
+      UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.draw')), DRAW_GROUP.map(toolBtn)),
+      UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.modify')), MODIFY_GROUP.map(toolBtn)),
+      UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.aids')),
+        aidBtn('ortho', 'cad.aid.ortho'), aidBtn('osnap', 'cad.aid.osnap'), aidBtn('grid', 'cad.aid.grid'),
+        UA.h('span', { class: 'cad-sep', 'aria-hidden': 'true' }), st.undoBtn, st.redoBtn));
+    Object.keys(st.aidBtns).forEach(function (k) { st.aidBtns[k].classList.toggle('is-active', st.aids[k]); });
     root.appendChild(toolbar);
 
     // palette: horizontal strip on phones, column on wide screens
-    var pal = UA.h('div', { class: 'cad-palette', 'aria-label': UA.t('cad.palette.equipment') });
+    // Symbols palette folds away so the canvas stays near the top of the page; the open state is remembered.
+    var pal = UA.h('details', { class: 'cad-palette', 'aria-label': UA.t('cad.palette.equipment') },
+      UA.h('summary', { class: 'cad-pal-summary' }, UA.t('cad.palette.equipment') + ' / ' + UA.t('cad.palette.landscape')));
+    if (UA.storage.get('cad.palOpen', false)) pal.open = true;
+    pal.addEventListener('toggle', function () { UA.storage.set('cad.palOpen', pal.open); });
     ['equipment', 'landscape'].forEach(function (cat) {
       var strip = UA.h('div', { class: 'cad-pal-strip' });
       SYM.list.filter(function (e) { return e.category === cat; }).forEach(function (e) {
@@ -956,8 +1565,28 @@
       UA.button('−', function () { zoomAt(viewCentre(), 1.25); }, 'ghost'),
       UA.button(UA.t('cad.fit'), fitView, 'ghost'),
       st.statusCursor);
+    // command line: prompt, input, Enter and Esc (Enter/Esc buttons also serve touch screens)
+    st.cmdPrompt = UA.h('div', { class: 'cad-cmd-prompt', role: 'status', 'aria-live': 'polite' });
+    st.cmdInput = UA.h('input', { type: 'text', class: 'input cad-cmd-input mono', id: uid + '-cmd', autocomplete: 'off',
+      autocapitalize: 'characters', spellcheck: 'false', inputmode: 'text', placeholder: UA.t('cad.cmd.placeholder'),
+      'aria-label': UA.t('cad.cmd.label') });
+    st.cmdMsg = UA.h('div', { class: 'cad-cmd-msg mono' });
+    function submitCmd() { var v = st.cmdInput.value; st.cmdInput.value = ''; feedText(v); }
+    st.cmdInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || (ev.key === ' ' && !ev.isComposing)) { ev.preventDefault(); ev.stopPropagation(); submitCmd(); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); st.cmdInput.value = ''; cancelCmd(); }
+    });
+    var cmdBar = UA.h('div', { class: 'cad-cmd' },
+      st.cmdPrompt,
+      UA.h('div', { class: 'cad-cmd-row' },
+        UA.h('span', { class: 'cad-cmd-caret mono', 'aria-hidden': 'true' }, 'Command:'),
+        st.cmdInput,
+        UA.h('button', { type: 'button', class: 'btn btn-primary cad-cmd-btn', onclick: function () { submitCmd(); } }, UA.t('cad.cmd.enter')),
+        UA.h('button', { type: 'button', class: 'btn btn-ghost cad-cmd-btn', onclick: function () { st.cmdInput.value = ''; cancelCmd(); } }, UA.t('cad.cmd.esc'))),
+      st.cmdMsg,
+      UA.h('details', { class: 'cad-cmd-keys note' }, UA.h('summary', null, UA.t('cad.cmd.label')), UA.h('p', null, UA.t('cad.cmd.keys'))));
     root.appendChild(UA.h('section', { class: 'cad-work' },
-      UA.h('div', { class: 'cad-canvas' }, st.svg,
+      UA.h('div', { class: 'cad-canvas' }, st.svg, cmdBar,
         UA.h('div', { class: 'cad-status' }, st.statusHint, st.scaleLine), zoomRow),
       UA.h('div', { class: 'cad-side' },
         panelSettings(), panelLayers(), UA.h('section', { class: 'cad-panel' },
@@ -983,11 +1612,44 @@
       if (!p) return;
       zoomAt(p, ev.deltaY > 0 ? 1.15 : 1 / 1.15);
     }, { passive: false });
-    st.svg.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape') { st.pending = null; st.moveBase = null; st.sym = null; if (st.tool === 'sym') st.tool = 'select'; setTool(st.tool); }
-      else if (ev.key === 'Delete' || ev.key === 'Backspace') { if (st.sel.length) doDeleteSel(); }
-      else if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); doUndo(); }
-      else if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y')) { ev.preventDefault(); doRedo(); }
+    // Right-click = Enter (finish), as in AutoCAD.
+    st.svg.addEventListener('contextmenu', function (ev) { ev.preventDefault(); finishCmd(); });
+    st.svg.addEventListener('auxclick', function (ev) { if (ev.button === 1) ev.preventDefault(); });
+    st.svg.addEventListener('pointerleave', function () { if (!st.drag) { st.snapHit = null; renderCanvas(); } });
+
+    // Keyboard on the whole section (not document: the self-test mounts this module more than once).
+    // Typing a letter or number on the canvas or a toolbar button goes to the command line.
+    var CODE_KEYS = { Comma: ',', Period: '.', Minus: '-', Digit2: '2' };
+    root.addEventListener('keydown', function (ev) {
+      var tg = ev.target;
+      var inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
+      if (tg === st.cmdInput) inField = false;
+      if (ev.key === 'F3' || ev.key === 'F8' || ev.key === 'F9') {
+        ev.preventDefault();
+        toggleAid(ev.key === 'F3' ? 'osnap' : ev.key === 'F8' ? 'ortho' : 'grid');
+        return;
+      }
+      if (inField || tg === st.cmdInput) return;
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z' || ev.code === 'KeyZ')) { ev.preventDefault(); doUndo(); return; }
+      if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y' || ev.code === 'KeyY')) { ev.preventDefault(); doRedo(); return; }
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); st.sym = null; if (st.tool === 'sym') setTool('select'); else cancelCmd(); return; }
+      if (ev.key === 'Enter') { if (tg && tg.tagName === 'BUTTON') return; ev.preventDefault(); finishCmd(); return; }
+      if (ev.key === ' ' && tg === st.svg) { ev.preventDefault(); finishCmd(); return; }
+      if (ev.key === 'Delete' || (ev.key === 'Backspace' && tg === st.svg)) {
+        if (st.sel.length) { ev.preventDefault(); doDeleteSel(); }
+        return;
+      }
+      // printable key: letters by physical key (works on an Arabic layout), digits and signs as typed
+      var ch = null;
+      if (/^Key[A-Z]$/.test(ev.code || '')) ch = ev.code.slice(3);
+      else if (ev.key && ev.key.length === 1 && /[0-9@<,.\-٠-٩٫،]/.test(ev.key)) ch = ev.key;
+      else if (CODE_KEYS[ev.code] && ev.key && ev.key.length === 1) ch = ev.key;
+      if (ch) {
+        ev.preventDefault();
+        st.cmdInput.value += ch;
+        try { st.cmdInput.focus({ preventScroll: true }); } catch (err) { st.cmdInput.focus(); }
+      }
     });
 
     function panelSettings() {
@@ -1002,9 +1664,29 @@
         if (s) s.value = String(d.grid);
       });
       var txt = textField(UA.t('cad.set.text'), st.set.text, function (v) { st.set.text = v || 'Text'; });
+      var saved = UA.storage.get('cad.set', null);
+      if (saved && typeof saved === 'object') {
+        if (M.LAYERS.indexOf(saved.layer) >= 0) st.set.layer = saved.layer;
+        if (saved.sides >= 3 && saved.sides <= 64) st.set.sides = Math.round(saved.sides);
+        if (saved.offset > 0) st.set.offset = saved.offset;
+      }
+      function saveSet() { UA.storage.set('cad.set', { layer: st.set.layer, sides: st.set.sides, offset: st.set.offset }); }
+      var layerSel = UA.select({
+        id: uid + '-layer', label: UA.t('cad.set.layer'), value: st.set.layer,
+        options: M.LAYERS.map(function (id) { return { value: id, label: UA.t('cad.layer.' + id) }; }),
+        onChange: function (v) { st.set.layer = v; saveSet(); }
+      });
       return UA.h('section', { class: 'cad-panel' },
         UA.h('h2', { class: 'cad-panel-title' }, UA.t('cad.set.title')),
         grid,
+        layerSel,
+        UA.h('div', { class: 'grid-2' },
+          numField(UA.t('cad.set.sides'), '', st.set.sides, function (v) {
+            st.set.sides = Math.max(3, Math.min(64, Math.round(v))); saveSet(); renderHint(); renderCanvas();
+          }),
+          numField(UA.t('cad.set.offset'), 'mm', st.set.offset, function (v) {
+            st.set.offset = v; saveSet(); if (st.cmd && st.cmd.name === 'offset') st.cmd.data.dist = v; renderHint();
+          })),
         numField(UA.t('cad.set.wallT'), 'mm', st.set.t, function (v) { st.set.t = v; renderHint(); }),
         numField(UA.t('cad.set.doorW'), 'mm', st.set.doorW, function (v) { st.set.doorW = v; renderCanvas(); }),
         numField(UA.t('cad.set.winW'), 'mm', st.set.winW, function (v) { st.set.winW = v; renderCanvas(); }),

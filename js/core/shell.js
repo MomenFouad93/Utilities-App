@@ -150,7 +150,13 @@
       mirrorQueued = true;
       setTimeout(function () { mirrorQueued = false; syncMirrors(app); }, 0);
     }
-    if (window.MutationObserver) new MutationObserver(queueMirrors).observe(app, { childList: true, subtree: true });
+    // Canvas redraws (drawing section SVG) are ignored, so the observer costs nothing while drawing.
+    if (window.MutationObserver) new MutationObserver(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i].target;
+        if (!(t && (t.namespaceURI === 'http://www.w3.org/2000/svg' || (t.closest && t.closest('svg'))))) { queueMirrors(); return; }
+      }
+    }).observe(app, { childList: true, subtree: true });
     document.addEventListener('input', function (e) { mirrorOne(e.target); }, true);
     document.addEventListener('change', function (e) { mirrorOne(e.target); }, true);
     window.addEventListener('beforeprint', function () { syncMirrors(app); });

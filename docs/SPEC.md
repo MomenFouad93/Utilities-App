@@ -399,6 +399,33 @@ Symbols (indicative footprints, mm, marked "replace with vendor dimensions"): co
 FCU, pump, tank, drain, transformer, panel, cooling tower, compressor, evaporator, door, window,
 tree (canopy diameter), shrub, lawn (polygon), paving (polygon), road (polyline).
 
+### 8.2 Drafting tools, AutoCAD style [v1.4] (`UA.cad.draft`, js/cad/draft.js)
+
+Coordinates as in AutoCAD: X right, Y up, angles counter-clockwise from +X in degrees. The model stays y-down; the
+conversion is only at input and readout (user Y = −model y). The cursor readout shows user coordinates.
+
+Typed input (command line, or just type on the canvas): `3000` = distance along the cursor direction (Ortho applies);
+`3000<45` = polar from the last point; `@1000,500` = relative; `1000,500` = absolute; `D600` = diameter.
+Arabic-Indic digits, the Arabic comma and decimal sign are accepted, and command letters are read by physical key,
+so the L key works on an Arabic keyboard layout.
+
+Commands (alias): line L, polyline PL, rectangle REC, circle C (centre, radius), arc A (3 points), curve SPL
+(Catmull-Rom through the points), polygon POL (centre, vertex, sides in settings), freehand SK (stroke simplified with
+Ramer-Douglas-Peucker at 1.5 px), wall W, dimension DIM, text T, move M, copy CO (repeats until Esc), rotate RO (angle
+typed or picked), mirror MI (keeps the source), scale SC (factor typed), offset O (distance, object, side), trim TR,
+explode X, erase E, measure DI, pan P, fit Z, undo U. Enter, Space or right-click finishes; Esc cancels, a second Esc
+leaves the tool. C closes and U undoes the last point in line and polyline.
+
+Aids: Ortho F8, object snap F3 (endpoint, midpoint, centre, quadrant, intersection, insertion; tolerance 12 px),
+grid snap F9. Selection: click, Shift-click, window (drag left to right: objects fully inside), crossing (drag right to
+left: objects the box touches). Mouse wheel zooms, middle button pans. Each finished command is one undo step.
+
+Limits (stated in the UI): trim works on lines (explode rectangles and polylines first) and cuts against lines, walls,
+rectangles, polylines, curves, circles and arcs; offset works on lines, walls, rectangles, circles, arcs and polylines
+(not curves); mirror moves and turns symbols but cannot flip them (a door keeps its swing side).
+New entity types: circle {cx,cy,r}, arc {cx,cy,r,a1,a2} (model angles, swept a1 → a2 increasing), pline {pts, closed},
+spline {pts, closed}; new layer "draft" (general drafting). The file version stays 1, so older drawings still open.
+
 ### 8.1 Example G, CAD sheet
 Room 10,000 × 8,000 mm, wall thickness 200 mm, door 1,200 mm, cold room with 1 AHU and 1 drain,
 scale 1:50, A3 landscape. Expected: sheet 420 × 297 mm; the 10,000 mm wall at 1:50 → 200 mm drawn = 566.93 pt.

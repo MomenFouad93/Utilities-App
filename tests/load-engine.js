@@ -20,6 +20,8 @@ const DEFAULT_FILES = [
   'js/calc/takeoff.js',
   'js/pdf/pdfwriter.js',
   'js/cad/symbols.js',
+  'js/cad/editor.js',
+  'js/cad/draft.js',
 ];
 
 module.exports = function loadEngine(files) {
