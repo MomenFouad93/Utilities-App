@@ -329,7 +329,8 @@ select.input { direction: inherit; }
 }
 @media (min-width: 960px) {
   .cad-work { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
-  .cad-svg { height: max(480px, calc(100vh - 330px)); }
+  .cad-svg { height: max(400px, calc(100vh - 480px)); }
+  .cad-head p { display: none; }   /* the intro is on Home; keep the canvas on the first screen */
   .cad-toolbar { padding: 6px 8px; gap: 4px; }
   .cad-tgroup { gap: 4px; }
   .cad-tgroup + .cad-tgroup { padding-top: 4px; }
@@ -4447,6 +4448,7 @@ select.input { direction: inherit; }
   var POINT_CMDS = ['line', 'wall', 'dim', 'room', 'rect', 'pline', 'spline', 'circle', 'arc', 'polygon', 'measure'];
   var SEL_CMDS = ['move', 'copy', 'rotate', 'mirror', 'scale', 'explode', 'erase'];
   var DRAFT_LAYER_CMDS = ['line', 'rect', 'pline', 'spline', 'circle', 'arc', 'polygon', 'sketch'];
+  var CAD_ACTIVE = { inst: null, bound: false };   // page-level F-key routing (see mountCad)
   var HINT = {
     select: 'cad.hint.select', move: 'cad.hint.move', pan: 'cad.hint.pan', line: 'cad.hint.line',
     wall: 'cad.hint.wall', room: 'cad.hint.room', door: 'cad.hint.door', window: 'cad.hint.window',
@@ -4463,7 +4465,8 @@ select.input { direction: inherit; }
     'cad.aid.ortho': 'Ortho (F8)', 'cad.aid.osnap': 'التقاط الكائنات (F3)', 'cad.aid.grid': 'التقاط الشبكة (F9)',
     'cad.aid.on': '{name}: تشغيل', 'cad.aid.off': '{name}: إيقاف',
     'cad.cmd.label': 'سطر الأوامر', 'cad.cmd.placeholder': 'اكتب أمراً (L, PL, C…) أو قيمة (3000، 3000<45، @1000,500)',
-    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc',
+    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc', 'cad.cmd.caret': 'أمر:',
+    'cad.err.close3': 'الإغلاق يحتاج 3 نقاط على الأقل.',
     'cad.cmd.keys': 'اختصارات: L خط، PL متعدد، REC مستطيل، C دائرة، A قوس، SPL منحنى، POL مضلع، SK رسم حر، W جدار، DIM بعد، T نص، M نقل، CO نسخ، RO تدوير، MI انعكاس، SC تكبير، O إزاحة، TR قص، X تفكيك، E حذف، DI قياس، Z ملاءمة، U تراجع. Enter أو مسافة أو كليك يمين = إنهاء، Esc = إلغاء، عجلة الماوس = تكبير، ضغط العجلة والسحب = تحريك.',
     'cad.p.idle': 'اختر أداة أو اكتب أمراً.',
     'cad.p.first': 'حدّد النقطة الأولى: اضغط، أو اكتب x,y.',
@@ -4521,7 +4524,9 @@ select.input { direction: inherit; }
     'cad.aid.ortho': 'Ortho (F8)', 'cad.aid.osnap': 'Object snap (F3)', 'cad.aid.grid': 'Grid snap (F9)',
     'cad.aid.on': '{name}: on', 'cad.aid.off': '{name}: off',
     'cad.cmd.label': 'Command line', 'cad.cmd.placeholder': 'Type a command (L, PL, C…) or a value (3000, 3000<45, @1000,500)',
-    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc',
+    'cad.cmd.enter': 'Enter', 'cad.cmd.esc': 'Esc', 'cad.cmd.caret': 'Command:',
+    'cad.err.close3': 'Closing needs at least 3 points.',
+    
     'cad.cmd.keys': 'Shortcuts: L line, PL polyline, REC rectangle, C circle, A arc, SPL curve, POL polygon, SK freehand, W wall, DIM dimension, T text, M move, CO copy, RO rotate, MI mirror, SC scale, O offset, TR trim, X explode, E erase, DI measure, Z fit, U undo. Enter, Space or right-click = finish, Esc = cancel, mouse wheel = zoom, press the wheel and drag = pan.',
     'cad.p.idle': 'Pick a tool or type a command.',
     'cad.p.first': 'First point: click, or type x,y.',
@@ -4921,9 +4926,11 @@ select.input { direction: inherit; }
     function persist() { UA.storage.set(STORE, present()); }
 
     // every document change goes through here, so undo covers all of them
-    function apply(next) {
+    // merge: fold this change into the current undo step (one undo per finished command, SPEC 8.2)
+    function apply(next, merge) {
       if (!next || next === present()) return false;
-      st.hist = M.commit(st.hist, next);
+      if (merge && st.hist.past.length) st.hist = { present: next, past: st.hist.past, future: [], limit: st.hist.limit };
+      else st.hist = M.commit(st.hist, next);
       st.sel = st.sel.filter(function (id) { return !!M.findEntity(present(), id); });
       persist();
       renderAll();
@@ -4998,7 +5005,7 @@ select.input { direction: inherit; }
     }
 
     // Build a new document from removals and additions, in one step for undo.
-    function edit(removeIds, adds, replace) {
+    function edit(removeIds, adds, replace, merge) {
       var doc = removeIds && removeIds.length ? M.deleteEntities(present(), removeIds) : present();
       var ids = [];
       if (replace) {
@@ -5017,11 +5024,18 @@ select.input { direction: inherit; }
         if (r.errors && r.errors.length) { UA.toast(UA.t(r.errors[0].key, r.errors[0].vars)); continue; }
         doc = r.doc; ids.push(r.id);
       }
-      apply(doc);
+      apply(doc, merge);
       return ids;
     }
     function addOne(ent) {
       var ids = edit(null, [ent]);
+      return ids[0];
+    }
+    // Add inside a running command: the first add opens the undo step, later adds join it.
+    function addInCmd(ent) {
+      var c = st.cmd;
+      var ids = edit(null, [ent], null, !!(c && c.data.inStep));
+      if (c && ids.length) c.data.inStep = true;
       return ids[0];
     }
 
@@ -5074,7 +5088,7 @@ select.input { direction: inherit; }
       }
       if ((c.name === 'line' || c.name === 'wall') && c.pts.length >= 3) {
         var a = c.pts[c.pts.length - 1], b = c.pts[0];
-        addOne(c.name === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
+        addInCmd(c.name === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: b.x, y2: b.y }
           : { type: 'line', layer: curLayer(), x1: a.x, y1: a.y, x2: b.x, y2: b.y });
         st.cmd = newCmd(c.name); renderCanvas(); renderHint(); return true;
       }
@@ -5085,7 +5099,15 @@ select.input { direction: inherit; }
       if (!c || !c.pts.length) return false;
       if ((c.name === 'line' || c.name === 'wall') && c.data.added.length) {
         var id = c.data.added.pop();
-        apply(M.deleteEntities(present(), [id]));
+        if (!c.data.added.length && c.data.inStep && st.hist.past.length) {
+          // the command's step held only this segment: remove the step itself
+          st.hist = { present: st.hist.past[st.hist.past.length - 1], past: st.hist.past.slice(0, -1), future: [], limit: st.hist.limit };
+          c.data.inStep = false;
+          st.sel = [];
+          persist(); renderAll();
+        } else {
+          apply(M.deleteEntities(present(), [id]), true);
+        }
       }
       c.pts.pop();
       renderCanvas(); renderHint();
@@ -5102,7 +5124,7 @@ select.input { direction: inherit; }
         if (c.pts.length >= 2) {
           var a = c.pts[c.pts.length - 2];
           if (a.x === p.x && a.y === p.y) { c.pts.pop(); return; }
-          var id = addOne(n === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: p.x, y2: p.y }
+          var id = addInCmd(n === 'wall' ? { type: 'wall', t: st.set.t, x1: a.x, y1: a.y, x2: p.x, y2: p.y }
             : { type: 'line', layer: curLayer(), x1: a.x, y1: a.y, x2: p.x, y2: p.y });
           if (id !== undefined) c.data.added.push(id);
         }
@@ -5191,7 +5213,10 @@ select.input { direction: inherit; }
         if (!t) return;
         if (copy) adds.push(t); else replace[String(id)] = t;
       });
-      var ids = edit(null, adds, copy ? null : replace);
+      var c = st.cmd;
+      var merge = !!(copy && kind === 'move' && c && c.data.inStep);
+      var ids = edit(null, adds, copy ? null : replace, merge);
+      if (copy && kind === 'move' && c && ids.length) c.data.inStep = true;
       if (copy && kind === 'mirror' && ids.length) st.sel = ids;
       UA.toast(UA.t('cad.msg.done', { n: copy ? ids.length : Object.keys(replace).length }));
     }
@@ -5218,8 +5243,9 @@ select.input { direction: inherit; }
       if (parsed.kind === 'enter') { finishCmd(); return; }
       if (parsed.kind === 'bad') { UA.toast(UA.t('cad.err.badInput', { t: raw })); return; }
       if (parsed.kind === 'word') {
-        if (c && parsed.w === 'C' && closeShape()) return;
-        if (c && parsed.w === 'U' && c.pts.length && undoVertex()) return;
+        var chain = c && ['line', 'wall', 'pline', 'spline'].indexOf(c.name) >= 0 && c.pts.length;
+        if (chain && parsed.w === 'C') { if (!closeShape()) UA.toast(UA.t('cad.err.close3')); return; }
+        if (chain && parsed.w === 'U') { undoVertex(); return; }
         if (parsed.cmd) { startCmd(parsed.cmd); return; }
         UA.toast(UA.t('cad.err.unknownCmd', { t: raw }));
         return;
@@ -5900,7 +5926,7 @@ select.input { direction: inherit; }
     }
 
     /* ---------- build the page ---------- */
-    root.appendChild(UA.h('div', { class: 'page-head' },
+    root.appendChild(UA.h('div', { class: 'page-head cad-head' },
       UA.h('h1', null, UA.t('cad.title')),
       UA.h('p', null, UA.t('cad.intro'))));
 
@@ -5909,7 +5935,7 @@ select.input { direction: inherit; }
       var b = UA.h('button', {
         type: 'button', class: 'btn cad-tool', 'aria-pressed': 'false', 'data-tool': t[0],
         title: t[2] ? UA.t(t[1]) + ' (' + t[2] + ')' : UA.t(t[1]),
-        onclick: function () { startCmd(t[0]); }
+        onclick: function () { startCmd(t[0]); focusCanvas(); }
       }, UA.t(t[1]), t[2] ? UA.h('span', { class: 'cad-key' }, t[2]) : null);
       st.toolBtns[t[0]] = b;
       return b;
@@ -5917,11 +5943,13 @@ select.input { direction: inherit; }
     function aidBtn(key, labelKey) {
       var b = UA.h('button', {
         type: 'button', class: 'btn cad-tool cad-aid', 'aria-pressed': st.aids[key] ? 'true' : 'false',
-        onclick: function () { toggleAid(key); }
+        onclick: function () { toggleAid(key); focusCanvas(); }
       }, UA.t(labelKey));
       st.aidBtns[key] = b;
       return b;
     }
+    // After a toolbar click, keys (Enter, typed values) go to the drawing, not back to the button.
+    function focusCanvas() { try { st.svg.focus({ preventScroll: true }); } catch (err) { /* optional */ } }
     function toggleAid(key) {
       st.aids[key] = !st.aids[key];
       aidsSave();
@@ -5995,7 +6023,7 @@ select.input { direction: inherit; }
     var cmdBar = UA.h('div', { class: 'cad-cmd' },
       st.cmdPrompt,
       UA.h('div', { class: 'cad-cmd-row' },
-        UA.h('span', { class: 'cad-cmd-caret mono', 'aria-hidden': 'true' }, 'Command:'),
+        UA.h('span', { class: 'cad-cmd-caret mono', 'aria-hidden': 'true' }, UA.t('cad.cmd.caret')),
         st.cmdInput,
         UA.h('button', { type: 'button', class: 'btn btn-primary cad-cmd-btn', onclick: function () { submitCmd(); } }, UA.t('cad.cmd.enter')),
         UA.h('button', { type: 'button', class: 'btn btn-ghost cad-cmd-btn', onclick: function () { st.cmdInput.value = ''; cancelCmd(); } }, UA.t('cad.cmd.esc'))),
@@ -6028,6 +6056,20 @@ select.input { direction: inherit; }
       if (!p) return;
       zoomAt(p, ev.deltaY > 0 ? 1.15 : 1 / 1.15);
     }, { passive: false });
+    // F3, F8 and F9 work wherever focus is while the drawing section is on screen (F3 would open the browser's
+    // find bar). One page-level listener for the module; it serves the mount that is attached to the page.
+    if (root.isConnected) CAD_ACTIVE.inst = { root: root, toggle: toggleAid };
+    if (!CAD_ACTIVE.bound) {
+      CAD_ACTIVE.bound = true;
+      document.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'F3' && ev.key !== 'F8' && ev.key !== 'F9') return;
+        var a = CAD_ACTIVE.inst;
+        if (!a || !a.root.isConnected || !a.root.querySelector('.cad-svg')) return;
+        ev.preventDefault();
+        a.toggle(ev.key === 'F3' ? 'osnap' : ev.key === 'F8' ? 'ortho' : 'grid');
+      });
+    }
+
     // Right-click = Enter (finish), as in AutoCAD.
     st.svg.addEventListener('contextmenu', function (ev) { ev.preventDefault(); finishCmd(); });
     st.svg.addEventListener('auxclick', function (ev) { if (ev.button === 1) ev.preventDefault(); });
@@ -6040,11 +6082,7 @@ select.input { direction: inherit; }
       var tg = ev.target;
       var inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
       if (tg === st.cmdInput) inField = false;
-      if (ev.key === 'F3' || ev.key === 'F8' || ev.key === 'F9') {
-        ev.preventDefault();
-        toggleAid(ev.key === 'F3' ? 'osnap' : ev.key === 'F8' ? 'ortho' : 'grid');
-        return;
-      }
+      if (ev.key === 'F3' || ev.key === 'F8' || ev.key === 'F9') return;   // page-level handler below
       if (inField || tg === st.cmdInput) return;
       if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z' || ev.code === 'KeyZ')) { ev.preventDefault(); doUndo(); return; }
       if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'y' || ev.key === 'Y' || ev.code === 'KeyY')) { ev.preventDefault(); doRedo(); return; }

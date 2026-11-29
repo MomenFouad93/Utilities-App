@@ -388,3 +388,78 @@ The code tested is the checkout in `/home/claude/utilities-app`, which the coord
 - **Real iOS and Android devices.** Mobile was tested with Chrome device and touch emulation.
 - **Other browsers.** Only Chrome was tested.
 - **Button sweep at 390 px.** The full sweep ran at 1366 px only.
+
+---
+
+## Drawing tools pass (5297c6a)
+
+**Date:** 2026-11-29
+**Scope:** the drawing section (`#cad`), against SPEC section 8.2 and the owner's acceptance list. Same rules as before: I edited only this report and ran no git commands. Scripts are in `/tmp/qa-scripts` (`cadlib.js`, `t21` to `t26`) and results in `/tmp/qa-out` (`t21-*.json` and the PDF/SVG/PNG files).
+
+**Code tested:** the checkout in `/home/claude/utilities-app`. The coordinator identified it as commit 5297c6a; I didn't verify the hash. `dist/utilities-app.html` (500,374 bytes) matched a fresh build of the sources both before and after the suite.
+
+**Method:**
+- **Real input only:** `Input.dispatchMouseEvent` (left, right and middle buttons, Shift modifier, wheel), `Input.dispatchKeyEvent` with `code` and text, and `Input.dispatchTouchEvent` for the phone checks.
+- **Isolation:** before every test, localStorage is reset (drawing, aids, settings, palette state) and the page reloaded.
+- **Drawing state:** read from `localStorage['ua.cad.doc']`.
+- **Coordinates:** model to screen through `svg.getScreenCTM()`. Before each click, the driver hit-tests the target point and, if needed, scrolls the canvas into view or zooms out with the wheel until the point is really on the canvas.
+- **Harness note:** an earlier run had false failures because clicks landed on the sticky top bar or outside a fitted view. All of them are gone in the final runs: 0 covered clicks.
+
+### Verdict
+
+**Not ready to sign off: 2 major and 5 minor defects.**
+
+The drafting engine itself is solid. 88 of 92 scripted checks pass in each of the four runs (index and dist, Arabic and English), with 0 exceptions, 0 console errors and 0 raw i18n keys:
+- every draw tool works from the toolbar and from the keyboard;
+- typed input works, including Arabic digits and an Arabic keyboard layout;
+- object snap is exact for all 6 kinds;
+- move, copy, rotate, mirror, scale, offset, trim, explode and measure all work;
+- window and crossing selection work;
+- the exports work.
+
+The 2 majors:
+- **F3, F8 and F9** don't work when keyboard focus is outside the drawing section, for example right after the page loads. F3 then reaches the browser, which opens its find bar.
+- **Undo after U** brings back the line segment that U removed.
+
+| Severity | Count |
+|---|---|
+| Critical | 0 |
+| Major | 2 (C1, C2) |
+| Minor | 5 (C3 to C7) |
+
+### Defects
+
+| ID | Sev | Area | Steps to reproduce | Expected | Actual | Evidence |
+|---|---|---|---|---|---|---|
+| C1 | Major | Aids F3/F8/F9 | 1. Open `#cad`.<br>2. Without clicking the canvas, press F3 (or F8, F9).<br>3. Also try after clicking the top bar. | The aid toggles and the browser's F3 (find) is suppressed. | Nothing toggles: Ortho, Snap and Grid stay `false/true/true`. The key event is not prevented (`defaultPrevented: false`, target `BODY`), so in a real browser F3 opens the find bar. Once the canvas has focus, all three keys work and are prevented. Cause: the handler is on the section root (`cad.js:1623`), not the document. Same on both builds and both languages. | `t26-fkeys.js`: page focus `keys:[F3/F8/F9 prevented:false target:BODY]`, aid buttons unchanged. Canvas focus: all `prevented:true`. `t21` test "3.F3 with focus outside" fails in all 4 runs. |
+| C2 | Major | Undo | 1. Type `L`.<br>2. Click (1000,1000), (3000,1000), (3000,3000).<br>3. Type `U` and Enter (removes the last segment).<br>4. Press Esc twice, then Ctrl+Z. | Ctrl+Z undoes the remaining line command. | The segment removed by U comes back: after Ctrl+Z the drawing has 2 lines, (1000,1000)-(3000,1000) and (3000,1000)-(3000,3000). U is stored as a new history step instead of reversing the add. All 4 runs. | `t21` test "6.line: U then Ctrl+Z": `afterU: 1`, `afterCtrlZ: [[1000,1000,3000,1000],[3000,1000,3000,3000]]` |
+| C3 | Minor | Enter after a toolbar click | Click the Offset button on the toolbar, then press Enter to keep the default distance (500). | Goes to "Pick the object to offset". | Focus stays on the button, so Enter clicks it again and the command restarts at "Offset distance <500>". Any command started from the toolbar has this first-Enter problem until the canvas is clicked. Clicking an object directly still works. All 4 runs. | `t21` "4.O offset via toolbar button then Enter": `focused: offset`, prompt unchanged |
+| C4 | Minor | Line / polyline `C` | Line with only 1 segment then `C`; or PL with only 2 points then `C`. | A message that 3 points are needed to close, and the command stays active. | `C` falls through to the Circle alias: the tool switches to Circle ("Centre: …"). The PL points are discarded and no polyline is created. All 4 runs. | `t21` "6.C with too few points": `lineThenC_tool: circle`, `plineThenC_tool: circle`, `plinesMade: 0` |
+| C5 | Minor | Undo granularity | Draw a 3-segment line chain, or place 2 copies with CO, then press Ctrl+Z repeatedly. | SPEC 8.2: "Each finished command is one undo step." | The line chain needs 3 Ctrl+Z and two copy placements need 2. Each segment or placement is its own step. These pass as one step each: mirror, explode, trim, polyline and rotate. | `t21` section 6: line chain `steps: 3`, copy `steps: 2`; the others `steps: 1` |
+| C6 | Minor | Arabic UI | Arabic mode, look at the command line. | The label is translated. | The "Command:" label before the command input is hard-coded English (`cad.js:1582`). Everything else is translated: 892 keys in each language, none missing, and the selection panels for circle, arc, polyline, curve and rectangle are in Arabic. | `t21` i18n test (`cmdLabel: "Command:"` in AR) |
+| C7 | Minor | Layout at 1366x900 | Open `#cad` at 1366x900, scrolled to the top. | The whole canvas is on screen. | The canvas starts at 417 px (AR) or 453 px (EN) from the top of the page, below the page heading, a 3-row toolbar (128 to 164 px tall) and the folded palette. Its bottom 120 to 150 px is below the fold, so about 447 to 483 of its 570 px are visible without scrolling. At 390x844 the canvas (348x340) is fully on the first screen. | `t24` layout: `svgTopOnPage 453/417`, `svgVisiblePxAtTop 447/483` |
+
+### Acceptance items 1 to 11
+
+Unless stated otherwise, each item ran on index and dist, in EN and AR, at 1366x900.
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | Draw tools, toolbar and keyboard | **Pass** (see C4 for the `C` edge case) | Each tool was checked by toolbar click and by typed alias + Enter on the focused canvas:<br>- **L:** chains, `C` closes (3 lines, closing segment exact), `U` removes the last segment.<br>- **PL:** finishes on Enter, right-click and Space (3-point open polyline); `C` makes it closed.<br>- **REC:** 3000x2000.<br>- **C:** clicked radius 1000, typed `500`, and `D600` (r 300).<br>- **A:** 3 points give centre (2000,3000) and r 1000.<br>- **SPL:** 4 points.<br>- **POL:** 5 sides from settings.<br>- **SK:** press-drag stroke simplified to 13 points.<br>- **W:** 2 segments.<br>- **DIM:** 3000.<br>- **T, DOOR, WIN:** each placed.<br>- **Palette:** opened with a real click on its summary, then a pump placed. |
+| 2 | Typed input | **Pass** | `3000` along the cursor gives (4000,4000). `3000<45` gives (+2121.32, −2121.32 model y). `3000<90` goes up on screen (screen y decreases). `@1000,500` gives +1000 x and 500 up. Absolute `1000,500` gives model (1000, −500). Arabic digits `٣٠٠٠` and `@١٠٠٠،٥٠٠` work. On the Arabic layout, `م` with `KeyL` as the first key starts LINE, and PL and REC typed on the Arabic layout start their tools. |
+| 3 | Aids | **Fail (C1)**; everything else passes | **Ortho:** a slanted click gives (3000,1000), then the vertical (3000,3000).<br>**Object snap, grid snap off, off-grid geometry:** endpoint, midpoint, centre, quadrant, intersection and insertion each show their marker (square, triangle, circle, diamond, X, square) and their label. The first point is exactly the snap point, for example (1050,1050), (2050,1300), (6827,3050) and (2050,4550). It snaps 10 px from an endpoint and not at 14 px.<br>**Grid snap:** F9 off gives a click at (1050.43, 1080.93); F9 on gives (1100, 2100).<br>**Buttons and persistence:** the buttons' `aria-pressed` follows the state, and it persists across reload.<br>**Key handling:** with the canvas focused, F3, F8 and F9 are prevented. |
+| 4 | Modify | **Pass** (C3 for Enter after a toolbar click) | **Move:** tap object then destination gives y 1000 → 2000. With a preselection, base then `@500,0` shifts x by 500.<br>**Copy:** 2 copies, Esc ends.<br>**Rotate:** typed 90 is counter-clockwise (end at (1000, −1000), up on screen). A picked 45° gives (2414.2, −414.2).<br>**Mirror:** keeps the source.<br>**Scale:** factor 2 gives length 4000.<br>**Offset 500:** line, rectangle (outer 3000 wide), circle (r 1500), arc (r 1500) and polyline all work.<br>**Trim:** a line between two crossings becomes [1000–2000] and [4000–5000]. A line through a circle becomes [1000–2500] and [3500–5000]. On a rectangle it shows "Trim works on lines only…".<br>**Explode:** rectangle → 4 lines.<br>**Erase:** the Delete key and `E` both remove the selection.<br>**Measure (DI):** "Distance 5000 mm, ΔX 3000, ΔY -4000, angle 306.9°" in the command bar. |
+| 5 | Selection | **Pass** | Click selects 1, Shift-click 2, Esc 0. A window left→right selects only the fully enclosed line (1; a partial window gives 0). A crossing right→left selects the 2 touched lines. The panel shows Length 2000 and Angle 0.0 for a line, and Width, Height, Perimeter and Area for a rectangle. Physical left/right is respected in Arabic too. |
+| 6 | Undo / redo | **Fail (C2, C5)** | Each of mirror, explode, trim, polyline and rotate is exactly 1 Ctrl+Z, and the drawing is restored. The line chain needs 3, copy with 2 placements needs 2, and U followed by Ctrl+Z restores the removed segment. |
+| 7 | Navigation | **Pass** | Wheel zoom changes the viewBox width from 14000 to 12174. Middle-button drag (`buttons: 4`) pans in the line tool and keeps the pending first point: after the pan and a wheel zoom, the next clicks give exact segments (1000,1000)-(4000,1000)-(4000,3000). Right-click finishes PL, and the `contextmenu` event is `defaultPrevented: true`. At 390x844 with touch (index EN, dist AR): a toolbar tap then two taps draws the line (1000,1000)-(4000,1000); a rectangle and a circle also draw by taps; a drag on empty space in Select pans without adding entities; typing `C` plus the Enter button works. Observation: in Line, press, move 8 px and release counts as press-drag and adds a short segment; 4 px does not. This is the documented press-drag behaviour (6 px threshold). |
+| 8 | Export | **Pass** | A drawing with line, polyline, rectangle, circle, 3-point arc (asymmetric), spline, polygon and sketch exports to:<br>- **SVG:** parses as XML (1 circle, 5 polylines, 2 polygons).<br>- **PDF:** passes `qpdf --check`, A3. When rasterised (`pdfE-1.png`), the circle, arc and spline are visible, and the arc and spline bulge the same way as on the canvas (`cad2-canvas-index-en.png`).<br>- **JSON:** reopening it through the file input gives the same 8 entity types in order.<br>An older drawing from an earlier commit, which has no `draft` layer, loads from storage and from the file (8/8 entities, no error, 7 layer rows), and new drafting works afterwards. Examples G (10) and L (14) still load. |
+| 9 | Regressions elsewhere | **Pass** | t1 smoke run (both builds, AR and EN, 1366 and 390): 72 section loads with 0 exceptions, 0 console errors, 0 dialogs, 0 raw keys and no NaN. `node --test tests/*.test.js`: 252 tests, 252 pass. |
+| 10 | Smoothness, 300 entities, osnap on, line tool, 121 real mouse moves through dense intersections | **Pass** (headless container, not the owner's hardware) | Unthrottled, handler time median 4.2 ms (p95 6.3 to 7.2, max 10.4) and to next frame median 5.5 ms (p95 7.6). With 4x CPU throttling, handler median 14.7 to 16 ms (p95 27.7 to 33.9) and to next frame median 19.2 ms (p95 44.3). The snap marker was present in 12 of 13 samples. A slow phone could drop frames at the 4x level. |
+| 11 | Layout | **Pass at 390; 1366 partial (C7)** | At 390x844: no page overflow (scrollWidth 390). The three toolbar rows scroll sideways (`overflow-x: auto`, content 1094 to 1292 px in a 344 px row). The canvas (348x340) starts at 470 px and is entirely on the first screen. At 1366x900 there is no overflow, but see C7. |
+
+### Not tested
+
+- **The real browser find bar and context menu.** Headless Chrome shows neither, so the evidence is `defaultPrevented` on the key and `contextmenu` events.
+- **Real iOS and Android touch, and trackpad pinch.** Touch was emulated through CDP; two-finger pinch zoom wasn't tested.
+- **Performance on the owner's devices.** The numbers above are from a headless container, plus a 4x throttled run.
+- **Visual PDF and canvas comparison for every combination.** It was done for index EN only; the other three combinations were checked with `qpdf` and an SVG parse.

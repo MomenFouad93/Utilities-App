@@ -117,7 +117,8 @@
 }
 @media (min-width: 960px) {
   .cad-work { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
-  .cad-svg { height: max(480px, calc(100vh - 330px)); }
+  .cad-svg { height: max(400px, calc(100vh - 480px)); }
+  .cad-head p { display: none; }   /* the intro is on Home; keep the canvas on the first screen */
   .cad-toolbar { padding: 6px 8px; gap: 4px; }
   .cad-tgroup { gap: 4px; }
   .cad-tgroup + .cad-tgroup { padding-top: 4px; }
