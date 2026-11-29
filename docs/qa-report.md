@@ -679,3 +679,68 @@ The two majors both affect what a user meets on the first try:
 - **Hatch with varied scale and angle;** the DOTS pattern.
 - **A print button:** there is none in the drawing section; I tested the exports instead.
 - **Non-ASCII block names in DXF:** not tested; likely the same risk as V4.
+
+---
+
+## Drawing v1.5 — confirmation round (7cdc4b3), 2026-11-29
+
+**Code tested:** `/home/claude/utilities-app` at v1.5 = 7cdc4b3. Before testing I checked the tree is clean: all 69 files match the commit (compared against a read-only extract from `.git`), and `dist/` matches a fresh build. I appended only this section and ran no git commands.
+
+**Input:** real CDP mouse, keyboard (key events and `Input.insertText` after a real click on the canvas) and touch.
+
+**Configurations:**
+- 1366x768 EN (index), 1366x900 AR (dist) and 1920x1080 EN (dist) for the new checks;
+- the same matrix for the regression suites;
+- 390x844 with touch, EN and AR.
+
+### Verdict
+
+**Ready to publish.**
+
+- No open defects.
+- V1, V2, V3, V4, V6, V7 and V9 are fixed.
+- V5 (no lineweights in R12) and V8 (window from an object) are accepted as a limit and a design choice.
+
+### V1–V9 re-test
+
+| ID | Status | Evidence |
+|---|---|---|
+| V1 | Fixed | After a real click the editor has focus. TEXT typed by key events, then Enter, places "PUMP ROOM"; Arabic via insertText places "غرفة المضخات". MTEXT: Enter makes a new line and Ctrl+Enter places "AHU-01\nROOM 2". LEADER: Ctrl+Enter places "CHILLER-1". All 3 configurations. |
+| V2 | Fixed | 390x844 EN and AR: scrollWidth = innerWidth = 390, nothing outside a scroll container. All 54 ribbon tools reached by touch; circle and rectangle drawn by taps; drag pans. |
+| V3 | Fixed | The second TEXT opens empty. The room schedule reads `"AHU ROOM, ""B""",9.00,12.00` and `غرفة المضخات,12.00,14.00`. |
+| V4 | Fixed | All LAYER, BLOCK and INSERT names are valid R12: Arabic layer → `LAYER_1`, Arabic block → `BLOCK_1`, mixed "مياه مبردة CHWS" → `CHWS`. LibreOffice keeps the layer colour (stroke rgb(0,127,255)). Arabic text is kept as `\U+…`. |
+| V5 | Accepted limit | R12 has no lineweight field. |
+| V6 | Fixed | In Arabic, adding or renaming a layer to "الجدران" is refused ("A layer with this name exists"). Palettes: 18/18 in AR. |
+| V7 | Fixed | Wall thickness 250, door 1000 and window 1500 survive a reload. |
+| V8 | Accepted (design) | Unchanged: a crossing window started on an object still depends on the drag direction. |
+| V9 | Fixed | The app bars are now `position: static` and scroll away; 0% of the canvas is covered when scrolled. In focus mode the ribbon is on screen (top 6 px) and the status bar visible; ribbon tools work. Leaving `#cad` ends focus mode, and it is off when coming back. |
+
+### Added after 832bf8c
+
+| Feature | Result | Evidence |
+|---|---|---|
+| PIPE (Utilities tab) | Pass | Size typed in the tab field (DN150). On current layer CHWS, a 3-point run gives a polyline, 2 flow arrows (solid hatches) and the tag "CHWS DN150", all in one group. One click selects all 4 objects; one Ctrl+Z removes the run. With the arrows checkbox off, the run has no arrows. |
+| Run lengths in the equipment CSV | Pass | "Service run lengths": CHWS 10.00 m, CHWR 7.00 m (a 3 m + 4 m line chain). |
+| Equipment Tag and Description (Properties) | Pass | Fields appear for a symbol and a block insert. P-101 with the description "مضخة مياه مبردة", and V-7 on the insert, are drawn under the objects, listed in the CSV Tags column (`P-101 (مضخة مياه مبردة)`, `V-7`), and written to the DXF. |
+| Image underlay (Insert tab) | Pass | PNG placed (5044x3783 mm). UCAL with two clicks and 10000 gives the measured box 10061 mm; the 0.6% is ±1 px of clicking at 14 mm/px, since UCAL uses raw points. UMOVE moves it +994/+497 for a +1000/+500 move (same pixel rounding). Opacity 50% → 15% (SVG `opacity="0.15"`). Kept on reload, saved in the project JSON and reopened from it; Remove clears it. A 20 MB image is shown with the "too large for the autosave… save the project (JSON)" message. UCAL with no image shows its prompt. |
+| Perpendicular, tangent, nearest snaps | Pass | Each shows its marker and label in EN and AR. With a typed base 2000,0, perpendicular gives exactly (2000, 3000); tangent lies on the circle (r 1000 ± 1); nearest lies on the line. |
+| DXF import of DIMENSION, HATCH, SPLINE | Pass | DIMENSION (from its `*D1` block) → line and text; SOLID HATCH → hatch; SPLINE → 33-point polyline; none listed as "Not imported". |
+| App bars scroll away on a laptop | Pass | See V9. |
+
+### Regression and numbers
+
+| Check | Result |
+|---|---|
+| `node --test tests/*.test.js` | 310/310 |
+| Self-test (`?selftest=1`, index and dist, EN and AR) | PASSED (cad: 390 controls, 363 clicked, 0 failures) |
+| Commands (`t46`) | 45/45 at 1366x768 AR index and 1920x1080 EN dist |
+| Change list (`t52`) | 9/10 (the 1 is V8, accepted) |
+| Ribbon sweep (`t41`, 1366x768 AR dist) | 123 buttons, 0 exceptions. Only no-effect clicks: disabled Undo/Redo, active Select, Fit on a fitted view, and "Remove image" with no image loaded |
+| v1.4 suite through the ribbon (`t21v15`) | 86/93. The 7 are the known expected changes or adapter gaps, all covered by other checks |
+| Navigation smoke (`t1`, both builds, AR and EN, 1366 and 390) | 72/72 |
+| Persistence | Drawing, blocks, layers, aids, tab, current layer and settings survive reload. v1.3 and v1.4 drawings open from storage and from file (8/8) |
+| Utilities | 14 service layers; 45/45 symbols placed |
+| DXF all-types export | LibreOffice renders every object |
+| 3000 objects | Load 1021 ms; wheel 68 ms to the second frame (empty-drawing baseline 67 ms); pan 50 ms per move; pointer-move handler 1.2 ms (p95 4.6 ms); new circle 332 ms; undo 144 ms; 0 exceptions |
+
+**Not tested:** AutoCAD; real phones and pinch zoom; the real print dialog.

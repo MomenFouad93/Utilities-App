@@ -1577,6 +1577,7 @@
       if (st.R) st.R.setUnderlay(u);
       if (u) { if (!UA.storage.set('cad.underlay', u)) { UA.storage.set('cad.underlay', null); UA.toast(UA.t('cad.under.noKeep')); } }
       else UA.storage.set('cad.underlay', null);
+      if (st.underRemove) st.underRemove.disabled = !u;
       if (st.underOpacity) { st.underOpacity.disabled = !u; if (u) st.underOpacity.value = String(Math.round(u.opacity * 10) / 10); }
     }
     function importUnderlay(f) {
@@ -2172,7 +2173,7 @@
           st.underOpacity = UA.h('select', { class: 'input cad-under-op', 'aria-label': UA.t('cad.under.opacity'), title: UA.t('cad.under.opacity'),
             onchange: function () { if (st.underlay) setUnderlay(Object.assign({}, st.underlay, { opacity: Number(st.underOpacity.value) })); } },
             [1, 0.7, 0.5, 0.3, 0.15].map(function (o) { return UA.h('option', { value: String(o) }, Math.round(o * 100) + ' %'); })),
-          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'under-remove', onclick: function () { setUnderlay(null); } }, UA.t('cad.under.remove')),
+          st.underRemove = UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'under-remove', onclick: function () { setUnderlay(null); } }, UA.t('cad.under.remove')),
           st.underInput)],
       util: [UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.util')),
           toolBtn('pipe'), pipeSizeField(),
@@ -2217,6 +2218,7 @@
     st.R = UA.cad.canvas.create(st.svg, uid);
     st.underlay = validUnderlay(UA.storage.get('cad.underlay', null));
     st.R.setUnderlay(st.underlay);
+    setTimeout(function () { if (st.underRemove) st.underRemove.disabled = !st.underlay; if (st.underOpacity) st.underOpacity.disabled = !st.underlay; }, 0);
     st.canvasWrap = UA.h('div', { class: 'cad-canvas-wrap' }, st.svg);
     st.statusCursor = UA.h('span', { class: 'mono cad-cursor' });
     st.statusHint = UA.h('span', { class: 'cad-hint', role: 'status' });
