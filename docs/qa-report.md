@@ -770,3 +770,96 @@ The two majors both affect what a user meets on the first try:
 - The default-text field is gone.
 - Every control was clicked once, with 0 errors, and each took a new value: grid 100 → 200 (saved to the drawing), polygon sides, offset, fillet radius, both chamfer distances, polar angle, text height, hatch pattern ANSI31 → ANSI37, hatch scale and angle, array fields, wall/door/window sizes.
 - TEXT still asks for the text in place: "AHU-1" typed after a real click, then Enter, places it.
+
+---
+
+## Drawing v1.5 — Open drawing / PDF import (a867679), 2026-11-29
+
+**Verdict: ready.** No blocking or major defects. There is one minor layout regression (P4, English Insert tab at 1366×768), two low-severity findings and one limitation; all are listed below.
+
+**Build checked.**
+- HEAD is a867679. The commit extracted read-only from .git matches the working tree (75 files, 0 differ).
+- dist/utilities-app.html is current: a /tmp build made with the current scripts/build-single.js is byte-identical.
+- `node --test tests/*.test.js`: 318/318 pass.
+- In-app self-test (index and dist × EN and AR): SELFTEST PASSED, cad `controls=396 clicked=369 failures=0`.
+
+**Method.**
+- Headless Chrome from file://, 1366×768, real CDP mouse and keyboard input.
+- Files went through the real input `.cad-open-file`, after a real click on "Open drawing".
+- Script: /tmp/qa-scripts/t67-pdf.js (33 checks), run 4 times: index.html EN, index.html AR, dist EN, dist AR.
+- Each run: 32/33 pass. The only failure is P1 below.
+- Extra probes:
+  - t67c.js: vertical text, Arabic text, image/object alignment, 390 px.
+  - t67d.js: transforms, pixel oracle, busy state.
+  - t67e.js / t67f.js: ribbon height per tab against /tmp/qa-57c, with the language set explicitly.
+  - t67-start.js: start-up time.
+
+**Test files** (/tmp/qa-out/pdfin):
+- known.pdf, hand-made A4: a 100.000 mm line (283.465 pt), a dashed line, a red 50×25 mm fill, a blue closed triangle, 14 pt text.
+- multi.pdf (3 pages), rotated.pdf (/Rotate 90), vtext.pdf (vertical text).
+- scan.pdf (image only, made with PIL), blank.pdf, big.pdf (40,000 strokes).
+- LibreOffice files: lotext.pdf (7 pages) and artext.pdf (Arabic text).
+- The app's own PDF export (round trip).
+- Bad files: corrupt.pdf (random bytes), notpdf.pdf (text renamed), truncated.pdf.
+- Encrypted with qpdf (AES-256): enc-user.pdf (open password) and enc-owner.pdf (owner password only).
+- Other: plan.dwg, readme.txt, KNOWN-UPPER.PDF, "مخطط عربي.pdf".
+
+### Results (same in all 4 runs unless noted)
+
+| Area | Result |
+|---|---|
+| Start-up | `window.pdfjsLib` and `pdfjsWorker` are undefined after start, and there are no blob scripts. Index has two empty `text/plain` vendor tags; dist has them inlined (1,069,774 + 282,914 chars). Median DOMContentLoaded, dist: 114 ms vs 91 ms for the pre-PDF 57c4296 dist (+23 ms); at 4× CPU throttle 309 vs 241 ms. pdf.js loads on the first PDF: the dialog was already ready when the harness first checked, about 0.7 s after the file was set (that 0.7 s is the harness's fixed wait), and `pdfjsLib` is then an object. |
+| Button placement | "Open drawing" is the first button of the first group of the Insert tab, and there is a second one in the File palette. A real click on either opens the file chooser (2/2). accept = .dxf,.dwg,.pdf,.png,.jpg,.jpeg,.webp,.gif,.bmp |
+| Dialog | Shows file name, page list and scale 1:50 (= sheet scale), with buttons As drawing objects / As image to trace / Esc. Hint shows the page count. EN is ltr. AR is rtl, fully translated, no raw keys, no overflow at 1366. |
+| Objects, known.pdf at 1:50 | New layer "PDF known" (id PDF_known). 100 mm line → **5000 mm**. Dashed line → DASHED. Fill → SOLID hatch 2500×1250, #ff0000. Triangle → closed pline, #0000ff. Text "LEN100MM" h = 4.939 mm (14 pt). Not mirrored. View fits. Toast/log: "5 objects … at 1:50". |
+| DI on the imported line | Real clicks with endpoint snap: "Distance 5000 mm, ΔX 5000, ΔY -0" (EN), "المسافة 5000 mm" (AR). |
+| Undo / redo | One Ctrl+Z removes the whole import and its layer. Ctrl+Y brings it back. |
+| Scale field | Typed "100" (EN) or "١٠٠" (AR) → 10000 mm. "abc" and "0" give "Enter a whole scale number greater than zero" and nothing is imported (objects or image). |
+| Same file twice | Second import goes to the new layer "PDF known (2)"; the first layer is kept. |
+| Multi-page | 3 pages listed. Page 2 → layer "PDF multi p2": 50 mm line = 2500, text PAGE TWO, nothing from page 1. LibreOffice 7-page file, last page → "PDF lotext p7" with 32 text objects (h 3.53). |
+| Rotated page | /Rotate 90 page comes in as displayed: the line is vertical, 5000 mm. As image, the underlay is landscape (14852 × 10495). |
+| As image | Underlay at 0,0, size 10495.1 × 14851.9 mm (= pt × 25.4/72 × 50), opacity 0.6, PNG 2544×3600. Pixel probe: the line and the red box are in the right places. An objects import of the same page lands exactly on the image, line at (1270, 2505) as expected. UCAL on the 100 mm paper line = 10000 → ×2.01. UMOVE 1000,500 → moved 994,497. Opacity 0.6 → 1. Kept after reload. |
+| Scan PDF | "As drawing objects" says "This page is a scanned image without lines: use "As image to trace"". Nothing is imported and no empty layer is left. As image works. Blank page: "No lines or text on this page." |
+| Esc button | Closes the dialog; nothing imported. |
+| Second PDF while the dialog is open | One dialog, for the second file (multi.pdf, 3 pages); the import goes to "PDF multi p1". Race test (open big.pdf, then known.pdf at once): one dialog, for known.pdf. |
+| Damaged / not a PDF / truncated / open password | "The PDF could not be read (damaged or password protected)." with an Esc button. Nothing imported, no exceptions. Owner-password-only PDF imports normally. |
+| DWG | Error box naming SAVEAS, ODA File Converter and LibreCAD (AR translated). Nothing imported, no dialog. |
+| Other types via Open drawing | .dxf → DXF import (9 objects). .png → underlay. .txt → "File type not supported: readme.txt…" |
+| File names | KNOWN-UPPER.PDF → "PDF KNOWN-UPPER". "مخطط عربي.pdf" → "PDF مخطط عربي", tested with a File injected via DataTransfer, because in this harness CDP setFileInputFiles did not deliver the non-ASCII path. |
+| Round trip | App PDF export (10000 mm line, r 1500 circle, 1:50), re-imported at 1:50 → line 10000.001 mm, circle 3000 mm wide. |
+| Large page | 40,000 strokes → 30,000 objects plus the warning "only the first 30000 objects were brought in". Takes 2.4–4.0 s; the page stays responsive; the doc is 4.1 MB in storage. |
+| Errors | No uncaught exceptions or console errors in any run. |
+
+### Findings
+
+| ID | Severity | Steps | Expected | Actual |
+|---|---|---|---|---|
+| P4 | Minor (layout regression) | Language English, 1366×768, drawing section, click the Insert tab. | The Insert ribbon stays on one row, as at 57c4296 (panel 119 px, canvas top 313 px). | The 4th group ("Image to trace") wraps to a second row. Panel 216 px, canvas top 410 px (+97). The status bar bottom is at 870 px, below the 768 px window (was 773). Arabic is unaffected: 79 px, one row, same as before. Other English tabs are unchanged against 57c (Home 114, Annotate 70, View 85; Utilities was already 412 at 57c). The canvas jumps 97 px whenever the user switches to Insert. Screenshot: /tmp/qa-out/shots/pdf-align-ce.png |
+| P1 | Low | Open a PDF and wait for the dialog. Press the Escape key, with focus on the canvas or in the scale field. | The dialog closes (its button is labelled "Esc"). | The Esc **button** works, but the Escape **key** does nothing. The key handler in cad.js does not check `st.pdfBox`, and it returns early when focus is in a field. |
+| P2 | Low (cosmetic) | At 390 px wide, open a PDF. | The dialog fits inside the drawing area. | The dialog is taller than the canvas (EN 373 px vs 340; AR 335 vs 340, starting lower) and covers the top of the command bar by about 45 px (EN). Everything stays readable and clickable, and the import works. Screenshot: /tmp/qa-out/shots/pdf-dialog-390-c390e.png |
+| P3 | Note (limitation) | Import vtext.pdf (text set with a 90° matrix), or any CAD PDF with vertical dimension text. | – | The text comes in horizontal at its start point, because text entities have no rotation in the model (`text {x,y,text,h}`). Arabic PDF text is fine, but mixed-direction runs become separate text objects ("غرفة المضخات رقم" + "1"), the same split pdf.js reports. |
+
+**Also noted.**
+- pdf.js 3.2.146 falls in the range affected by CVE-2024-4367 / GHSA-wgrm-67xf-hhpq, arbitrary JS through FontMatrix. The GitHub advisory lists affected versions as ≤ 4.1.392 and the fix as 4.2.67, and gives the workaround `isEvalSupported: false`. pdfimport.js passes `isEvalSupported: false` to `getDocument`, so the advisory's workaround is applied. I did not try an exploit file. Upgrading the vendored copy would still be the cleaner fix.
+- vendor/pdfjs has the LICENSE (Apache 2.0) and a README naming the version.
+- While the dialog is open the canvas stays usable (non-modal): a line drawn beside the dialog was added, in both EN and AR. Leaving the drawing section and coming back closes the dialog.
+
+**Addendum: transforms, pixel oracle, busy state** (t67d.js, index EN; transform result also checked against expected coordinates)
+- **Transforms.** The app's own PDF export uses no `cm`, so xform.pdf was made by hand with:
+  - `q 0.5 0 0 0.5 100 100 cm` around a 100 mm line,
+  - a nested `cm` with a 90° rotation,
+  - a form XObject with `/Matrix [2 0 0 2 0 0]` drawn under a translation `cm`.
+
+  All three lines come in exactly where expected at 1:50: (1764,13088)-(4264,13088), (5292,9560)-(5292,4560), (882,2505)-(3382,2505).
+- **Pixel oracle.** Each file was imported both as image and as objects. For every imported segment longer than 300 mm, the pixel at the segment's midpoint on the rendered underlay is dark (within 3 px):
+
+  | File | Segments on dark pixels |
+  |---|---|
+  | xform.pdf | 3/3 |
+  | /tmp/dxfcheck/sample.pdf (LibreOffice Draw) | 15/15 (27 objects: pline, line, text) |
+  | the app's A3 export | 24/24 (35 objects incl. hatch, text) |
+  | rotated.pdf | 3/4 — the miss is the dashed line, whose midpoint falls in a dash gap |
+- **Second PDF while an import is running.**
+  - "As drawing objects" on big.pdf blocks the page until it finishes (2–4 s), so a second open is handled afterwards. Both imports landed: PDF_big 30000, PDF_known 5. One undo removed only the last import.
+  - "As image" on big.pdf followed by opening known.pdf: the underlay was set and one dialog was open, for known.pdf.
+  - No exceptions.

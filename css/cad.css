@@ -252,3 +252,5 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 .cad-pdf-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
 .cad-pdf .row { gap: 6px; }
 .cad-pdf-status { margin: 8px 0 0; font-size: 12px; }
+.cad-pdf { max-height: calc(100% - 24px); overflow-y: auto; }
+@media (max-width: 959px) { .cad-pdf { top: 6px; inset-inline-start: 6px; width: calc(100% - 12px); padding: 8px; } .cad-pdf .cad-pdf-status { max-height: 5.5em; overflow-y: auto; } }

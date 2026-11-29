@@ -2265,8 +2265,6 @@
     st.openInput.addEventListener('change', function () { openDrawingFile(st.openInput.files && st.openInput.files[0]); st.openInput.value = ''; });
     st.underInput = UA.h('input', { type: 'file', accept: 'image/*', class: 'cad-file-hidden', 'aria-label': UA.t('cad.under.add') });
     st.underInput.addEventListener('change', function () { importUnderlay(st.underInput.files && st.underInput.files[0]); st.underInput.value = ''; });
-    st.dxfInput = UA.h('input', { type: 'file', accept: '.dxf', class: 'cad-file-hidden', 'aria-label': UA.t('cad.dxf.import') });
-    st.dxfInput.addEventListener('change', function () { importDxfFile(st.dxfInput.files && st.dxfInput.files[0]); st.dxfInput.value = ''; });
     var RIBBON = {
       home: [group('cad.grp.draw', ['line', 'pline', 'rect', 'circle', 'arc', 'ellipse', 'spline', 'polygon', 'sketch', 'wall', 'room', 'door', 'window']),
         group('cad.grp.modify', ['select', 'move', 'copy', 'rotate', 'mirror', 'scale', 'stretch', 'offset', 'trim', 'extend',
@@ -2278,9 +2276,7 @@
           st.openInput),
         group('cad.grp.blocks', ['block', 'insert', 'group', 'ungroup']),
         UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.dxf')),
-          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-import', onclick: function () { st.dxfInput.click(); } }, UA.t('cad.dxf.import')),
-          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-export', 'data-selftest-skip': true, onclick: exportDxf }, UA.t('cad.dxf.export')),
-          st.dxfInput),
+          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-export', 'data-selftest-skip': true, onclick: exportDxf }, UA.t('cad.dxf.export'))),
         UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.under')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'under-add', onclick: function () { st.underInput.click(); } }, UA.t('cad.under.add')),
           toolBtn('ucal'), toolBtn('umove'),
@@ -2472,6 +2468,7 @@
       var tg = ev.target;
       var inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
       if (FKEYS[ev.key]) return;   // page-level handler
+      if (ev.key === 'Escape' && st.pdfBox) { ev.preventDefault(); closePdfDialog(); focusCanvas(); return; }
       if (inField || tg === st.cmdInput) return;
       if (ev.ctrlKey || ev.metaKey) { shortcut(ev); return; }
       if (ev.altKey) return;
