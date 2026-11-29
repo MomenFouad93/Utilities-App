@@ -65,6 +65,9 @@
           UA.h('li', null, t('home.howto2')),
           UA.h('li', null, t('home.howto3')),
           UA.h('li', null, t('home.selftest')))));
+
+      el.appendChild(UA.h('p', { class: 'note' },
+        UA.h('a', { href: 'https://github.com/MomenFouad93/Utilities-App', target: '_blank', rel: 'noopener', 'data-selftest-skip': true }, t('home.dl'))));
     }
   });
 })();

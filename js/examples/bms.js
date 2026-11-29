@@ -32,17 +32,17 @@
 
   UA.registerExample('bms', {
     id: 'E',
-    name: 'Example E (مثال E): saturated cooling, 25.33 C',
+    name: { ar: 'مثال E: تبريد مشبع، الحرارة تستقر عند 25.33 °C', en: 'Example E: saturated cooling, settles at 25.33 °C' },
     data: E_DATA
   });
   UA.registerExample('bms', {
     id: 'E2',
-    name: 'Example E2 (مثال E2): P-only, offset 24.22 C',
+    name: { ar: 'مثال E2: تحكم P فقط، انحراف ثابت عند 24.22 °C', en: 'Example E2: P-only, steady offset at 24.22 °C' },
     data: E2_DATA
   });
   UA.registerExample('bms', {
     id: 'F',
-    name: 'Example F (مثال F): unsaturated, integral action to 22 C',
+    name: { ar: 'مثال F: غير مشبع، الحد التكاملي يصل إلى 22 °C', en: 'Example F: unsaturated, integral action reaches 22 °C' },
     data: F_DATA
   });
 })();

@@ -8,7 +8,7 @@
 
   UA.registerExample('electrical', {
     id: 'D',
-    name: 'Example D (مثال D): load schedule, transformer, voltage drop, PF',
+    name: { ar: 'مثال D: جدول أحمال، محول، هبوط جهد، معامل قدرة', en: 'Example D: load schedule, transformer, voltage drop, PF' },
     data: {
       items: [
         { name: 'Cold room compressor', kW_out: 11.0, eta: 0.92, PF: 0.85, DF: 1.0, qty: 1 },

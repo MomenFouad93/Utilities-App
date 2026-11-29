@@ -35,6 +35,7 @@
 
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function bad(field, key) { return { key: key || 'refrig.err.num', vars: { field: field } }; }
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function round(x, d) { var p = Math.pow(10, d); return Math.round(x * p) / p; }
 
   function swept(v) {
@@ -67,20 +68,24 @@
     if (v.vol !== null && v.vol !== undefined && (!isNum(v.vol) || v.vol <= 0)) errors.push(bad('vol'));
     if (errors.length) return { ok: false, errors: errors };
 
+    // Air density: entered (e.g. from the psychrometric engine at the coil air temperature) or the 20 °C default.
+    var rhoGiven = isNum(v.rho) && v.rho > 0;
+    var rho = rhoGiven ? v.rho : AIR_RHO;
     var A = v.Q * 1000 / (v.K * v.dT);                   // m2
-    var Vdot = v.Q * 3600 / (AIR_RHO * AIR_CP * v.dTair); // m3/h
+    var Vdot = v.Q * 3600 / (rho * AIR_CP * v.dTair);    // m3/h
     var hasVol = isNum(v.vol) && v.vol > 0;
     var ach = hasVol ? Vdot / v.vol : null;
     var steps = [
       { label: 'refrig.s.area', formula: 'A = Q · 1000 / (K · ΔT_m)', value: A, unit: 'm2', digits: 2 },
+      { label: 'refrig.s.rho', formula: rhoGiven ? 'ρ = ρ(T_air) from psychrometrics' : 'ρ = 1.2 (air at 20 °C, default)', value: rho, unit: 'kg/m3', digits: 3 },
       { label: 'refrig.s.airflow', formula: 'V̇_air = Q · 3600 / (ρ · cp · ΔT_air)', value: Vdot, unit: 'm3/h', digits: 0 }
     ];
     if (hasVol) steps.push({ label: 'refrig.s.ach', formula: 'ACH = V̇_air / V_room', value: ach, unit: '1/h', digits: 1 });
     return {
       ok: true, value: A, unit: 'm2',
-      airflow: Vdot, ach: ach,
+      airflow: Vdot, ach: ach, rho: rho,
       steps: steps,
-      warnings: [{ key: 'refrig.warn.coilModel', vars: {} }]
+      warnings: [{ key: 'refrig.warn.coilModel', vars: {} }].concat(rhoGiven ? [] : [{ key: 'refrig.warn.rhoDefault', vars: {} }])
     };
   }
 
@@ -98,7 +103,9 @@
 
   function audit(v) {
     var errors = [];
-    ['T0', 'Tk', 'Ts', 'Tl'].forEach(function (k) { if (!isNum(v[k])) errors.push(bad(k)); });
+    ['T0', 'Tk', 'Ts', 'Tl'].forEach(function (k) { if (!isNum(v[k])) errors.push(bad(k, 'refrig.err.temp')); });
+    if (isNum(v.shMin) && isNum(v.shMax) && v.shMin > v.shMax) errors.push({ key: 'refrig.err.range', vars: { field: 'shMin', field2: 'shMax' } });
+    if (isNum(v.scMin) && isNum(v.scMax) && v.scMin > v.scMax) errors.push({ key: 'refrig.err.range', vars: { field: 'scMin', field2: 'scMax' } });
     if (errors.length) return { ok: false, errors: errors };
 
     var sh = v.Ts - v.T0;      // superheat K
@@ -122,6 +129,46 @@
         { label: 'refrig.s.lift', formula: 'ΔT_lift = Tk − T0', value: lift, unit: 'K', digits: 1 }
       ],
       warnings: warnings
+    };
+  }
+
+  // Heat pump / COP check (SPEC 6.9 v1.3). Q0 kW (cooling or source side), P kW electrical input,
+  // T0 and Tk saturation temperatures in °C. Carnot limits use kelvin.
+  //   Qh = Q0 + P;  COP_c = Q0/P;  COP_h = Qh/P = COP_c + 1
+  //   COP_c,Carnot = T0K/(TkK − T0K);  COP_h,Carnot = TkK/(TkK − T0K);  share = COP/COP_Carnot
+  function heatPump(v) {
+    var errors = [];
+    if (!isNum(v.Q0) || v.Q0 <= 0) errors.push(bad('Q0'));
+    if (!isNum(v.P) || v.P <= 0) errors.push(bad('P'));
+    if (!isNum(v.T0)) errors.push(bad('T0', 'refrig.err.temp'));
+    if (!isNum(v.Tk)) errors.push(bad('Tk', 'refrig.err.temp'));
+    if (!errors.length && v.Tk <= v.T0) errors.push({ key: 'refrig.err.lift', vars: {} });
+    if (errors.length) return { ok: false, errors: errors };
+    var T0K = v.T0 + 273.15, TkK = v.Tk + 273.15, lift = TkK - T0K;
+    var Qh = v.Q0 + v.P;
+    var copC = v.Q0 / v.P, copH = Qh / v.P;
+    var carC = T0K / lift, carH = TkK / lift;
+    var shareH = copH / carH;
+    var warnings = [];
+    if (shareH > 1) warnings.push({ key: 'refrig.warn.aboveCarnot', vars: {} });
+    else if (shareH > 0.75) warnings.push({ key: 'refrig.warn.highCarnot', vars: { share: round(shareH * 100, 0) } });
+    var hours = isNum(v.hours) && v.hours > 0 && v.hours <= 24 ? v.hours : null;
+    var steps = [
+      { label: 'refrig.s.qh', formula: 'Qh = Q0 + P', value: Qh, unit: 'kW', digits: 2 },
+      { label: 'refrig.s.copc', formula: 'COP_c = Q0 / P', value: copC, unit: '', digits: 2 },
+      { label: 'refrig.s.coph', formula: 'COP_h = Qh / P = COP_c + 1', value: copH, unit: '', digits: 2 },
+      { label: 'refrig.s.carh', formula: 'COP_h,Carnot = Tk / (Tk − T0)   [K]', value: carH, unit: '', digits: 2 },
+      { label: 'refrig.s.share', formula: 'η_Carnot = COP_h / COP_h,Carnot', value: shareH * 100, unit: '%', digits: 1 }
+    ];
+    var eDay = null;
+    if (hours !== null) {
+      eDay = v.P * hours;
+      steps.push({ label: 'refrig.s.eday', formula: 'E_day = P · t_run', value: eDay, unit: 'kWh/day', digits: 1 });
+    }
+    return {
+      ok: true, value: Qh, unit: 'kW',
+      Qh: Qh, copC: copC, copH: copH, carnotC: carC, carnotH: carH, shareH: shareH, eDay: eDay,
+      steps: steps, warnings: warnings
     };
   }
 
@@ -154,11 +201,12 @@
   // status: 'under' (< 100 %), 'ok' (100 % to maxCover), 'over' (> maxCover).
   function select(catalog, req) {
     if (!isNum(req.Q0) || req.Q0 <= 0) return { ok: false, errors: [bad('Q0')] };
+    if (isNum(req.maxCover) && req.maxCover < 1) return { ok: false, errors: [{ key: 'refrig.err.maxCover', vars: { field: 'maxCover' } }] };
     var maxCover = isNum(req.maxCover) ? req.maxCover : 1.2;
     var list = (catalog || []).filter(function (r) {
-      if (req.refrigerant && r.refrigerant !== req.refrigerant) return false;
-      if (req.voltage && r.voltage !== req.voltage) return false;
-      if (req.brand && r.brand !== req.brand) return false;
+      if (req.refrigerant && norm(r.refrigerant) !== norm(req.refrigerant)) return false;
+      if (req.voltage && norm(r.voltage) !== norm(req.voltage)) return false;
+      if (req.brand && norm(r.brand) !== norm(req.brand)) return false;
       return true;
     }).map(function (r) {
       var cover = r.Q_kW / req.Q0;
@@ -191,6 +239,7 @@
   refrig.coil = coil;
   refrig.condenserHeat = condenserHeat;
   refrig.audit = audit;
+  refrig.heatPump = heatPump;
   refrig.parseCatalog = parseCatalog;
   refrig.select = select;
   refrig.crossRef = crossRef;

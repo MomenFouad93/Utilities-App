@@ -50,7 +50,9 @@ p { margin: 0 0 var(--space); }
 a { color: var(--accent); }
 code, .formula { font-family: var(--mono); font-size: 13px; direction: ltr; unicode-bidi: isolate; }
 .mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; text-align: start; }
-.unit { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+.unit { color: var(--ink-3); font-size: 13px; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+/* Engineering notation stays left-to-right in both languages (°C, 1/day, W/(m²·K)). */
+.mono, .result-table td, .steps code, bdi.ltr { unicode-bidi: isolate; }
 .note { color: var(--ink-3); font-size: 13px; }
 
 /* ---------- top bar & nav ---------- */
@@ -175,6 +177,21 @@ select.input { direction: inherit; }
 .selftest:empty { display: none; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- print (Qualification protocol, refrigeration report, any section) ---------- */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .topbar, .nav, .selftest, .toast, button, .btn, select[id$="example"], .no-print { display: none !important; }
+  body, .main { background: #fff !important; color: #000 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .card { box-shadow: none !important; border: 1px solid #999 !important; break-inside: avoid; page-break-inside: avoid; }
+  .table-wrap { overflow: visible !important; }
+  table { width: 100% !important; min-width: 0 !important; table-layout: auto; border-collapse: collapse; font-size: 9pt; }
+  td, th { min-width: 0 !important; white-space: normal !important; word-break: break-word; border: 1px solid #bbb; padding: 3px 4px !important; }
+  .input, input, textarea { border: none !important; background: transparent !important; padding: 0 !important; font-size: 9pt; color: #000 !important; }
+  textarea { resize: none; }
+  a { color: #000; text-decoration: none; }
+  .footer { display: block !important; font-size: 8pt; border-top: 1px solid #999; margin-top: 8mm; }
+}
 
 </style>
 <style>
@@ -347,12 +364,14 @@ select.input { direction: inherit; }
 
   /* ---------- module registry ---------- */
   UA.modules = [];
+  // order 0 is valid (Home), so only a missing order sorts last.
+  function orderOf(m) { return typeof m.order === 'number' && isFinite(m.order) ? m.order : 99; }
   UA.registerModule = function (m) {
     if (!m || !m.id || typeof m.mount !== 'function') {
       throw new Error('registerModule: id and mount() are required');
     }
     UA.modules = UA.modules.filter(function (x) { return x.id !== m.id; }).concat([m]);
-    UA.modules.sort(function (a, b) { return (a.order || 99) - (b.order || 99); });
+    UA.modules.sort(function (a, b) { return orderOf(a) - orderOf(b); });
   };
 
   /* ---------- storage (localStorage, safe on file:// and in private mode) ---------- */
@@ -376,6 +395,7 @@ select.input { direction: inherit; }
   UA.addStrings = function (lang, obj) {
     Object.keys(obj).forEach(function (k) { dict[lang][k] = obj[k]; });
   };
+  UA._dictKeys = function (lang) { return Object.keys(dict[lang] || {}); };   // used by the parity test
   UA.t = function (key, vars) {
     var s = dict[UA.lang][key];
     if (s === undefined) s = dict.en[key];
@@ -412,10 +432,16 @@ select.input { direction: inherit; }
     return Number(s);
   };
   // Engineering display: Latin digits, fixed decimals, dash for missing values.
+  // No thousands separator, so a displayed result can be typed or pasted back into a field (UA.num rejects "1,000").
   UA.fmt = function (n, digits) {
     if (typeof n !== 'number' || !isFinite(n)) return '—';
     var d = digits === undefined ? 2 : digits;
-    return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false });
+  };
+  // One unit notation on screen: m2 -> m², m3 -> m³, degC -> °C, kg/m3 -> kg/m³.
+  UA.unit = function (u) {
+    if (!u) return '';
+    return String(u).replace(/degC/g, '°C').replace(/m2(?![\d²])/g, 'm²').replace(/m3(?![\d³])/g, 'm³');
   };
 
   /* ---------- DOM helper ---------- */
@@ -453,17 +479,18 @@ select.input { direction: inherit; }
   UA.field = function (opts) {
     var id = opts.id || ('f' + Math.random().toString(36).slice(2, 8));
     var input = UA.h('input', {
-      id: id, type: 'text', inputmode: 'decimal', class: 'input',
+      // opts.text: free text (names, tags), so phones show a text keyboard, not a numeric pad.
+      id: id, type: 'text', inputmode: opts.text ? 'text' : 'decimal', class: 'input',
       value: opts.value === undefined || opts.value === null ? '' : String(opts.value),
       'data-min': opts.min, 'data-max': opts.max,
       oninput: function (e) {
-        var n = UA.num(e.target.value);
+        var n = opts.text ? NaN : UA.num(e.target.value);
         if (opts.onChange) opts.onChange(n, e.target.value);
       }
     });
     return UA.h('label', { class: 'field', for: id },
       UA.h('span', { class: 'field-label' }, opts.label),
-      UA.h('span', { class: 'field-row' }, input, opts.unit ? UA.h('span', { class: 'unit' }, opts.unit) : null),
+      UA.h('span', { class: 'field-row' }, input, opts.unit ? UA.h('span', { class: 'unit' }, UA.unit(opts.unit)) : null),
       opts.help ? UA.h('span', { class: 'field-help' }, opts.help) : null
     );
   };
@@ -475,7 +502,9 @@ select.input { direction: inherit; }
       id: id, class: 'input',
       onchange: function (e) { if (opts.onChange) opts.onChange(e.target.value); }
     }, opts.options.map(function (o) {
-      return UA.h('option', { value: o.value, selected: String(o.value) === String(opts.value) }, o.label);
+      // A label that starts with a number ("100 mm") is isolated left-to-right so RTL does not flip it.
+      var lbl = /^[\d.+\-−]/.test(String(o.label)) ? '\u2066' + o.label + '\u2069' : o.label;
+      return UA.h('option', { value: o.value, selected: String(o.value) === String(opts.value) }, lbl);
     }));
     return UA.h('label', { class: 'field', for: id },
       UA.h('span', { class: 'field-label' }, opts.label), sel,
@@ -501,7 +530,7 @@ select.input { direction: inherit; }
         return UA.h('tr', null,
           UA.h('th', { scope: 'row' }, r.label),
           UA.h('td', { class: 'mono' }, val),
-          UA.h('td', { class: 'unit' }, r.unit || ''),
+          UA.h('td', { class: 'unit' }, UA.unit(r.unit)),
           UA.h('td', { class: 'note' }, r.note || ''));
       })));
   };
@@ -513,7 +542,7 @@ select.input { direction: inherit; }
       return UA.h('li', null,
         UA.h('div', { class: 'step-label' }, s.label),
         s.formula ? UA.h('code', { class: 'formula' }, s.formula) : null,
-        val !== '' ? UA.h('span', { class: 'mono step-value' }, val + (s.unit ? ' ' + s.unit : '')) : null);
+        val !== '' ? UA.h('span', { class: 'mono step-value' }, val + (s.unit ? ' ' + UA.unit(s.unit) : '')) : null);
     }));
   };
 
@@ -951,23 +980,25 @@ select.input { direction: inherit; }
     var Q0 = qDesign * 24 / v.tRun;
     var pElec = v.copEst === null ? null : Q0 / v.copEst;
 
-    // joint / door-frame surface temperature proxy vs room frost (or dew) point
-    var tSurf = v.tRoom + U * (v.tOut - v.tRoom) / v.hIn;
-    var tRoomFrost = psy.dewPoint(v.tRoom, wIn);
+    // Warm-side condensation: outside panel face vs outdoor dew point (SPEC 2.6 v1.2).
+    // The inside face is always warmer than the room air, so the check belongs on the warm side.
+    var tSurf = v.tOut - U * (v.tOut - v.tRoom) / v.hOut;
+    var tOutDew = psy.dewPoint(v.tOut, wOut);
 
     var warnings = [];
     if (v.tRun < 12 || v.tRun > 20) warnings.push({ key: 'coldroom.warn.runtime', vars: { tRun: v.tRun } });
     var shareTrans = qSub > 0 ? qTrans / qSub : 0;
     if (shareTrans > 0.6) warnings.push({ key: 'coldroom.warn.envelope', vars: { share: round1000(shareTrans) } });
-    if (qProd === 0) warnings.push({ key: 'coldroom.warn.noProduct', vars: {} });
+    if (qProd === 0 && !productColder) warnings.push({ key: 'coldroom.warn.noProduct', vars: {} });
+    if (v.tRoom >= v.tOut) warnings.push({ key: 'coldroom.warn.roomWarmer', vars: { tRoom: v.tRoom, tOut: v.tOut } });
     if (productColder) warnings.push({ key: 'coldroom.warn.productColder', vars: {} });
     if (v.eDefrost === 0) warnings.push({ key: 'coldroom.warn.noDefrost', vars: {} });
     warnings.push({ key: 'coldroom.warn.siteDesign', vars: {} });
     warnings.push({ key: 'coldroom.warn.infiltration', vars: {} });
     warnings.push({ key: 'coldroom.warn.panel', vars: {} });
     if (v.tRoom < 0) warnings.push({ key: 'coldroom.warn.frost', vars: {} });
-    if (isFinite(tRoomFrost) && tSurf < tRoomFrost) {
-      warnings.push({ key: 'coldroom.warn.joint', vars: { ts: round3(tSurf), tf: round3(tRoomFrost) } });
+    if (isFinite(tOutDew) && tSurf < tOutDew) {
+      warnings.push({ key: 'coldroom.warn.joint', vars: { ts: round3(tSurf), tf: round3(tOutDew) } });
     }
     if (v.uDoor === null || v.uFloor === null) warnings.push({ key: 'coldroom.warn.uPlaceholder', vars: { u: round3(U) } });
     if (v.copEst === null) warnings.push({ key: 'coldroom.warn.copMissing', vars: {} });
@@ -1028,8 +1059,8 @@ select.input { direction: inherit; }
       pElec: pElec,
       vDot: vDot,
       rhoIn: rhoIn,
-      tSurface: tSurf,
-      tRoomFrost: tRoomFrost
+      tSurface: tSurf,      // outside panel face, °C
+      tOutDew: tOutDew      // outdoor dew point, °C
     };
   }
 
@@ -1448,9 +1479,10 @@ select.input { direction: inherit; }
 
   function check(p) {
     var e = [];
-    function pos(s) { if (!isNum(p[s]) || p[s] <= 0) e.push(err('bms.err.pos', { sym: s })); }
-    function nonneg(s) { if (!isNum(p[s]) || p[s] < 0) e.push(err('bms.err.nonneg', { sym: s })); }
-    function pct(s) { if (!isNum(p[s]) || p[s] < 0 || p[s] > 100) e.push(err('bms.err.pct', { sym: s })); }
+    // Not a number (blank, letters, "1,000") gets bms.err.num; a number out of range gets the range message.
+    function pos(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] <= 0) e.push(err('bms.err.pos', { sym: s })); }
+    function nonneg(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] < 0) e.push(err('bms.err.nonneg', { sym: s })); }
+    function pct(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] < 0 || p[s] > 100) e.push(err('bms.err.pct', { sym: s })); }
     function num(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); }
     ['V', 'C_th', 'P', 'dt', 'duration'].forEach(pos);
     ['UA', 'Q_cool_max', 'Q_heat_max', 'Kp_c', 'Ki_c', 'Kp_h', 'Ki_h', 'band_T', 't_alarm',
@@ -1485,6 +1517,13 @@ select.input { direction: inherit; }
     var Tspc = p.T_sp_c, Tsph = p.T_sp_h, bandT = p.band_T, bandRH = p.band_RH, RHsp = p.RH_sp;
     var Qcmax = p.Q_cool_max, Qhmax = p.Q_heat_max;
 
+    // Stability limit, known before the run, so a diverging run can say why (SPEC 5 v1.1).
+    var dtLimitPre = (Math.max(p.Kp_c, p.Kp_h) + p.UA) > 0 ? 2 * p.C_th / (Math.max(p.Kp_c, p.Kp_h) + p.UA) : Infinity;
+    function psyFail() {
+      if (dt >= dtLimitPre) return { ok: false, errors: [err('bms.err.dtUnstable', { dt: dt, limit: dtLimitPre.toFixed(1) })] };
+      return { ok: false, errors: [err('bms.err.psy')] };
+    }
+
     var W_out = ps.wFromRH(T_out, p.RH_out, P);
     var T = p.T_init;
     var W = ps.wFromRH(T, p.RH_init, P);
@@ -1509,7 +1548,7 @@ select.input { direction: inherit; }
     for (var i = 0; i <= N; i++) {
       rho = ps.density(T, W, P);
       RH = ps.rhFromW(T, W, P);
-      if (!isNum(rho) || !isNum(RH)) return { ok: false, errors: [err('bms.err.psy')] };
+      if (!isNum(rho) || !isNum(RH)) return psyFail();
 
       var Mair = rho * V;                 // M_air = ρ·V
       var mvent = rho * p.Vdot_vent;      // ṁ_vent = ρ·V̇_vent
@@ -1684,6 +1723,7 @@ select.input { direction: inherit; }
 
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function bad(field, key) { return { key: key || 'refrig.err.num', vars: { field: field } }; }
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
   function round(x, d) { var p = Math.pow(10, d); return Math.round(x * p) / p; }
 
   function swept(v) {
@@ -1716,20 +1756,24 @@ select.input { direction: inherit; }
     if (v.vol !== null && v.vol !== undefined && (!isNum(v.vol) || v.vol <= 0)) errors.push(bad('vol'));
     if (errors.length) return { ok: false, errors: errors };
 
+    // Air density: entered (e.g. from the psychrometric engine at the coil air temperature) or the 20 °C default.
+    var rhoGiven = isNum(v.rho) && v.rho > 0;
+    var rho = rhoGiven ? v.rho : AIR_RHO;
     var A = v.Q * 1000 / (v.K * v.dT);                   // m2
-    var Vdot = v.Q * 3600 / (AIR_RHO * AIR_CP * v.dTair); // m3/h
+    var Vdot = v.Q * 3600 / (rho * AIR_CP * v.dTair);    // m3/h
     var hasVol = isNum(v.vol) && v.vol > 0;
     var ach = hasVol ? Vdot / v.vol : null;
     var steps = [
       { label: 'refrig.s.area', formula: 'A = Q · 1000 / (K · ΔT_m)', value: A, unit: 'm2', digits: 2 },
+      { label: 'refrig.s.rho', formula: rhoGiven ? 'ρ = ρ(T_air) from psychrometrics' : 'ρ = 1.2 (air at 20 °C, default)', value: rho, unit: 'kg/m3', digits: 3 },
       { label: 'refrig.s.airflow', formula: 'V̇_air = Q · 3600 / (ρ · cp · ΔT_air)', value: Vdot, unit: 'm3/h', digits: 0 }
     ];
     if (hasVol) steps.push({ label: 'refrig.s.ach', formula: 'ACH = V̇_air / V_room', value: ach, unit: '1/h', digits: 1 });
     return {
       ok: true, value: A, unit: 'm2',
-      airflow: Vdot, ach: ach,
+      airflow: Vdot, ach: ach, rho: rho,
       steps: steps,
-      warnings: [{ key: 'refrig.warn.coilModel', vars: {} }]
+      warnings: [{ key: 'refrig.warn.coilModel', vars: {} }].concat(rhoGiven ? [] : [{ key: 'refrig.warn.rhoDefault', vars: {} }])
     };
   }
 
@@ -1747,7 +1791,9 @@ select.input { direction: inherit; }
 
   function audit(v) {
     var errors = [];
-    ['T0', 'Tk', 'Ts', 'Tl'].forEach(function (k) { if (!isNum(v[k])) errors.push(bad(k)); });
+    ['T0', 'Tk', 'Ts', 'Tl'].forEach(function (k) { if (!isNum(v[k])) errors.push(bad(k, 'refrig.err.temp')); });
+    if (isNum(v.shMin) && isNum(v.shMax) && v.shMin > v.shMax) errors.push({ key: 'refrig.err.range', vars: { field: 'shMin', field2: 'shMax' } });
+    if (isNum(v.scMin) && isNum(v.scMax) && v.scMin > v.scMax) errors.push({ key: 'refrig.err.range', vars: { field: 'scMin', field2: 'scMax' } });
     if (errors.length) return { ok: false, errors: errors };
 
     var sh = v.Ts - v.T0;      // superheat K
@@ -1771,6 +1817,46 @@ select.input { direction: inherit; }
         { label: 'refrig.s.lift', formula: 'ΔT_lift = Tk − T0', value: lift, unit: 'K', digits: 1 }
       ],
       warnings: warnings
+    };
+  }
+
+  // Heat pump / COP check (SPEC 6.9 v1.3). Q0 kW (cooling or source side), P kW electrical input,
+  // T0 and Tk saturation temperatures in °C. Carnot limits use kelvin.
+  //   Qh = Q0 + P;  COP_c = Q0/P;  COP_h = Qh/P = COP_c + 1
+  //   COP_c,Carnot = T0K/(TkK − T0K);  COP_h,Carnot = TkK/(TkK − T0K);  share = COP/COP_Carnot
+  function heatPump(v) {
+    var errors = [];
+    if (!isNum(v.Q0) || v.Q0 <= 0) errors.push(bad('Q0'));
+    if (!isNum(v.P) || v.P <= 0) errors.push(bad('P'));
+    if (!isNum(v.T0)) errors.push(bad('T0', 'refrig.err.temp'));
+    if (!isNum(v.Tk)) errors.push(bad('Tk', 'refrig.err.temp'));
+    if (!errors.length && v.Tk <= v.T0) errors.push({ key: 'refrig.err.lift', vars: {} });
+    if (errors.length) return { ok: false, errors: errors };
+    var T0K = v.T0 + 273.15, TkK = v.Tk + 273.15, lift = TkK - T0K;
+    var Qh = v.Q0 + v.P;
+    var copC = v.Q0 / v.P, copH = Qh / v.P;
+    var carC = T0K / lift, carH = TkK / lift;
+    var shareH = copH / carH;
+    var warnings = [];
+    if (shareH > 1) warnings.push({ key: 'refrig.warn.aboveCarnot', vars: {} });
+    else if (shareH > 0.75) warnings.push({ key: 'refrig.warn.highCarnot', vars: { share: round(shareH * 100, 0) } });
+    var hours = isNum(v.hours) && v.hours > 0 && v.hours <= 24 ? v.hours : null;
+    var steps = [
+      { label: 'refrig.s.qh', formula: 'Qh = Q0 + P', value: Qh, unit: 'kW', digits: 2 },
+      { label: 'refrig.s.copc', formula: 'COP_c = Q0 / P', value: copC, unit: '', digits: 2 },
+      { label: 'refrig.s.coph', formula: 'COP_h = Qh / P = COP_c + 1', value: copH, unit: '', digits: 2 },
+      { label: 'refrig.s.carh', formula: 'COP_h,Carnot = Tk / (Tk − T0)   [K]', value: carH, unit: '', digits: 2 },
+      { label: 'refrig.s.share', formula: 'η_Carnot = COP_h / COP_h,Carnot', value: shareH * 100, unit: '%', digits: 1 }
+    ];
+    var eDay = null;
+    if (hours !== null) {
+      eDay = v.P * hours;
+      steps.push({ label: 'refrig.s.eday', formula: 'E_day = P · t_run', value: eDay, unit: 'kWh/day', digits: 1 });
+    }
+    return {
+      ok: true, value: Qh, unit: 'kW',
+      Qh: Qh, copC: copC, copH: copH, carnotC: carC, carnotH: carH, shareH: shareH, eDay: eDay,
+      steps: steps, warnings: warnings
     };
   }
 
@@ -1803,11 +1889,12 @@ select.input { direction: inherit; }
   // status: 'under' (< 100 %), 'ok' (100 % to maxCover), 'over' (> maxCover).
   function select(catalog, req) {
     if (!isNum(req.Q0) || req.Q0 <= 0) return { ok: false, errors: [bad('Q0')] };
+    if (isNum(req.maxCover) && req.maxCover < 1) return { ok: false, errors: [{ key: 'refrig.err.maxCover', vars: { field: 'maxCover' } }] };
     var maxCover = isNum(req.maxCover) ? req.maxCover : 1.2;
     var list = (catalog || []).filter(function (r) {
-      if (req.refrigerant && r.refrigerant !== req.refrigerant) return false;
-      if (req.voltage && r.voltage !== req.voltage) return false;
-      if (req.brand && r.brand !== req.brand) return false;
+      if (req.refrigerant && norm(r.refrigerant) !== norm(req.refrigerant)) return false;
+      if (req.voltage && norm(r.voltage) !== norm(req.voltage)) return false;
+      if (req.brand && norm(r.brand) !== norm(req.brand)) return false;
       return true;
     }).map(function (r) {
       var cover = r.Q_kW / req.Q0;
@@ -1840,6 +1927,7 @@ select.input { direction: inherit; }
   refrig.coil = coil;
   refrig.condenserHeat = condenserHeat;
   refrig.audit = audit;
+  refrig.heatPump = heatPump;
   refrig.parseCatalog = parseCatalog;
   refrig.select = select;
   refrig.crossRef = crossRef;
@@ -1863,7 +1951,7 @@ select.input { direction: inherit; }
  *     (door panels are usually cut from the same stock). Gross areas are shown for the same reason.
  *
  * panels(input)  input: L, W, H (m), pw (m, panel width), doorW, doorH (m)
- *   walls      n_w = ceil(2(L+W) / pw),  area_w = n_w · pw · H
+ *   walls      n_w = 2·ceil(L/pw) + 2·ceil(W/pw) (each wall counted on its own), area_w = n_w · pw · H
  *   ceiling    n_c = ceil(W / pw),       area_c = n_c · pw · L
  *   floor      n_f = ceil(W / pw),       area_f = n_f · pw · L   (same layout as ceiling)
  *   U-profile  floor track = 2(L+W) − doorW
@@ -1888,7 +1976,8 @@ select.input { direction: inherit; }
     if (errors.length) return { ok: false, errors: errors };
 
     var perim = 2 * (v.L + v.W);
-    var nW = Math.ceil(perim / v.pw);
+    // Panels do not bend around corners: count each wall on its own.
+    var nW = 2 * Math.ceil(v.L / v.pw) + 2 * Math.ceil(v.W / v.pw);
     var nC = Math.ceil(v.W / v.pw);
     var nF = nC;
     var areaW = nW * v.pw * v.H;
@@ -1908,7 +1997,7 @@ select.input { direction: inherit; }
       junction: perim,
       doorArea: doorA,
       steps: [
-        { label: 'takeoff.s.walls', formula: 'n_w = ceil(2(L+W) / pw)', value: nW, unit: 'pcs', digits: 0 },
+        { label: 'takeoff.s.walls', formula: 'n_w = 2·ceil(L / pw) + 2·ceil(W / pw)', value: nW, unit: 'pcs', digits: 0 },
         { label: 'takeoff.s.ceil', formula: 'n_c = ceil(W / pw)', value: nC, unit: 'pcs', digits: 0 },
         { label: 'takeoff.s.track', formula: 'U-profile = 2(L+W) − door width', value: track, unit: 'm', digits: 2 },
         { label: 'takeoff.s.junction', formula: 'Junction = 2(L+W)', value: perim, unit: 'm', digits: 2 },
@@ -3238,7 +3327,7 @@ select.input { direction: inherit; }
 
   UA.registerExample('electrical', {
     id: 'D',
-    name: 'Example D (مثال D): load schedule, transformer, voltage drop, PF',
+    name: { ar: 'مثال D: جدول أحمال، محول، هبوط جهد، معامل قدرة', en: 'Example D: load schedule, transformer, voltage drop, PF' },
     data: {
       items: [
         { name: 'Cold room compressor', kW_out: 11.0, eta: 0.92, PF: 0.85, DF: 1.0, qty: 1 },
@@ -3294,17 +3383,17 @@ select.input { direction: inherit; }
 
   UA.registerExample('bms', {
     id: 'E',
-    name: 'Example E (مثال E): saturated cooling, 25.33 C',
+    name: { ar: 'مثال E: تبريد مشبع، الحرارة تستقر عند 25.33 °C', en: 'Example E: saturated cooling, settles at 25.33 °C' },
     data: E_DATA
   });
   UA.registerExample('bms', {
     id: 'E2',
-    name: 'Example E2 (مثال E2): P-only, offset 24.22 C',
+    name: { ar: 'مثال E2: تحكم P فقط، انحراف ثابت عند 24.22 °C', en: 'Example E2: P-only, steady offset at 24.22 °C' },
     data: E2_DATA
   });
   UA.registerExample('bms', {
     id: 'F',
-    name: 'Example F (مثال F): unsaturated, integral action to 22 C',
+    name: { ar: 'مثال F: غير مشبع، الحد التكاملي يصل إلى 22 °C', en: 'Example F: unsaturated, integral action reaches 22 °C' },
     data: F_DATA
   });
 })();
@@ -3353,15 +3442,26 @@ select.input { direction: inherit; }
     }
   });
 
-  // R3: evaporator and condenser for a 10 kW load.
-  // Evaporator A = 10000 / (20 · 8) = 62.5 m2. Air flow = 36000 / (1.2 · 1.006 · 5) = 5964 m3/h.
-  // Condenser Qk = 10 + 3.5 = 13.5 kW. Area = 13500 / (25 · 12) = 45 m2.
+  // R3: evaporator and condenser for a 10 kW load, coil air at 0 °C and 35 °C.
+  // Evaporator A = 10000 / (20 · 8) = 62.5 m2. ρ(0 °C, dry) = 1.2923, air flow = 36000 / (1.2923 · 1.006 · 5) = 5538 m3/h.
+  // Condenser Qk = 10 + 3.5 = 13.5 kW. Area = 13500 / (25 · 12) = 45 m2. ρ(35 °C) = 1.1455, air flow = 7029 m3/h.
+  // K values 20 and 25 W/m2K are illustrative; take K from the coil manufacturer.
   UA.registerExample('refrig', {
     id: 'R3',
     name: { ar: 'مبخر ومكثف لحمل 10 kW', en: 'Evaporator and condenser for 10 kW' },
     data: {
       Q0: 10, coilK: 20, coilDT: 8, coilDTair: 5, roomVol: 300,
-      Pelec: 3.5, condK: 25, condDT: 12, condDTair: 6
+      Pelec: 3.5, condK: 25, condDT: 12, condDTair: 6, coilTair: 0, condTair: 35
+    }
+  });
+
+  // R4: heat pump check on the R3 circuit. Q0 = 10 kW, P = 3.5 kW, T0 = −10 °C, Tk = 40 °C, 16 h/day.
+  // Qh = 13.5 kW. COP_c = 2.86, COP_h = 3.86. Carnot COP_h = 313.15 / 50 = 6.26, share 61.6 %. E = 56 kWh/day.
+  UA.registerExample('refrig', {
+    id: 'R4',
+    name: { ar: 'مضخة حرارية: COP وحد كارنو', en: 'Heat pump: COP and Carnot limit' },
+    data: {
+      Q0: 10, Pelec: 3.5, hpT0: -10, hpTk: 40, hpHours: 16
     }
   });
 })();
@@ -3457,12 +3557,12 @@ select.input { direction: inherit; }
 
   UA.registerExample('cad', {
     id: 'G',
-    name: 'G: cold room 10 m x 8 m, walls 200 mm, 1:50, A3 landscape',
+    name: { ar: 'G: غرفة تبريد 10 × 8 م، جدران 200 مم، 1:50، A3 أفقي', en: 'G: cold room 10 m x 8 m, walls 200 mm, 1:50, A3 landscape' },
     data: exampleG
   });
   UA.registerExample('cad', {
     id: 'L',
-    name: 'L: landscape site plot 80 m x 50 m, road, lawns, trees, 1:500, A3 landscape',
+    name: { ar: 'L: موقع لاندسكيب 80 × 50 م، طريق ونجيل وأشجار، 1:500، A3 أفقي', en: 'L: landscape site plot 80 m x 50 m, road, lawns, trees, 1:500, A3 landscape' },
     data: exampleL
   });
 })();
@@ -3569,6 +3669,9 @@ select.input { direction: inherit; }
           UA.h('li', null, t('home.howto2')),
           UA.h('li', null, t('home.howto3')),
           UA.h('li', null, t('home.selftest')))));
+
+      el.appendChild(UA.h('p', { class: 'note' },
+        UA.h('a', { href: 'https://github.com/MomenFouad93/Utilities-App', target: '_blank', rel: 'noopener', 'data-selftest-skip': true }, t('home.dl'))));
     }
   });
 })();
@@ -4678,9 +4781,9 @@ select.input { direction: inherit; }
         rd.onerror = function () { showErrors([UA.t('cad.err.badJson')]); };
         rd.readAsText(f);
       });
-      var exOpts = UA.getExamples('cad').map(function (x) { return { value: x.id, label: x.name }; });
+      var exOpts = UA.getExamples('cad').map(function (x) { return { value: x.id, label: (typeof x.name === 'object' ? x.name[UA.lang] : x.name) }; });
       st.exSel = null;
-      var exWrap = UA.select({ id: uid + '-ex', label: UA.t('cad.example'), options: exOpts.length ? exOpts : [{ value: '', label: UA.t('cad.noExample') }], value: exOpts.length ? exOpts[0].value : '' });
+      var exWrap = UA.select({ id: uid + '-example', label: UA.t('cad.example'), options: exOpts.length ? exOpts : [{ value: '', label: UA.t('cad.noExample') }], value: exOpts.length ? exOpts[0].value : '' });
       st.exSel = exWrap.querySelector('select');
       return UA.h('section', { class: 'cad-panel' },
         UA.h('h2', { class: 'cad-panel-title' }, UA.t('cad.file')),
@@ -5116,13 +5219,14 @@ select.input { direction: inherit; }
       'coldroom.warn.runtime': 'ساعات التشغيل {tRun} h خارج النطاق المعتاد من 12 إلى 20 h.',
       'coldroom.warn.envelope': 'الغلاف يسيطر على الحمل ({share} %): تحقق من العزل.',
       'coldroom.warn.noProduct': 'لم يُدخل حمل منتج (كتلة المنتج صفر أو الحمل صفر).',
+      'coldroom.warn.roomWarmer': 'حرارة الغرفة ({tRoom} °C) ليست أقل من الحرارة الخارجية ({tOut} °C): الغلاف يكسب حرارة سالبة، وهذه ليست غرفة تبريد. راجع المدخلات.',
       'coldroom.warn.productColder': 'حرارة المنتج أقل من حرارة الغرفة: تحقق من T_in. حمل المنتج = صفر.',
       'coldroom.warn.noDefrost': 'E_def = 0: لم يُدخل حمل إذابة. الغرفة ذات المبخر الذي يُذاب عادة لها حمل إذابة.',
       'coldroom.warn.siteDesign': 'T_out: استخدم درجة التصميم الجافة للموقع من بيانات المناخ المحلية.',
       'coldroom.warn.infiltration': 'N_day تقدير ويعتمد على عدد مرات فتح الباب ومدة فتحه.',
       'coldroom.warn.panel': 'لا يشمل الحمل وجوه اللوح ولا وصلاته ولا أركانه، لذلك الحمل الحقيقي أعلى عادة.',
       'coldroom.warn.frost': 'الغرفة تحت 0 °C: تحقق من رفع الأرضية بسبب الصقيع، وتسخين الأرضية، وعزلها.',
-      'coldroom.warn.joint': 'سطح اللوح ({ts} °C) أبرد من نقطة الصقيع للغرفة ({tf} °C). الوصلات والأركان أبرد، ولم تُحسب.',
+      'coldroom.warn.joint': 'السطح الخارجي للوح ({ts} °C) أبرد من نقطة الندى للهواء الخارجي ({tf} °C): خطر تكثف على الألواح. الوصلات والأركان أبرد من السطح ولم تُحسب.',
       'coldroom.warn.copMissing': 'COP_est غير مُدخل، لذلك لم يُحسب P_elec.',
       'coldroom.warn.copPlaceholder': 'P_elec يعتمد على COP المُدخل. يجب أن يكون تقييم الجهاز عند ظروف التصميم، وليس قيمة عامة.',
       'coldroom.warn.uPlaceholder': 'U_door أو U_floor غير مُدخل: استُخدم U_panel = {u} W/m²K كقيمة مؤقتة. أدخل القيمة الفعلية للباب والأرضية.',
@@ -5255,13 +5359,14 @@ select.input { direction: inherit; }
       'coldroom.warn.runtime': 'Run time {tRun} h is outside the typical design range of 12 to 20 h.',
       'coldroom.warn.envelope': 'Envelope dominated load ({share} %): check insulation.',
       'coldroom.warn.noProduct': 'No product load entered (product mass or load is zero).',
+      'coldroom.warn.roomWarmer': 'Room temperature ({tRoom} °C) is not below outside ({tOut} °C): the envelope load turns negative and this is not a cold room. Check the inputs.',
       'coldroom.warn.productColder': 'Product is colder than the room: check T_in. Product load set to zero.',
       'coldroom.warn.noDefrost': 'E_def = 0: no defrost load entered. A cold room with evaporator defrost has one.',
       'coldroom.warn.siteDesign': 'T_out: use the site design dry-bulb from local climate data.',
       'coldroom.warn.infiltration': 'N_day is an estimate that depends on door-opening frequency and time open.',
       'coldroom.warn.panel': 'Panel facings, door frames, corners and joint bridging are not included, so the real load is usually higher.',
       'coldroom.warn.frost': 'Room below 0 °C: check floor frost heave, and whether floor heating or floor insulation is needed.',
-      'coldroom.warn.joint': 'Panel face ({ts} °C) is colder than the room frost point ({tf} °C). Joints and corners are colder and are not calculated.',
+      'coldroom.warn.joint': 'Outside panel face ({ts} °C) is colder than the outdoor dew point ({tf} °C): condensation risk on the panels. Joints and corners run colder than the face and are not calculated.',
       'coldroom.warn.copMissing': 'COP_est not entered, so P_elec is not calculated.',
       'coldroom.warn.copPlaceholder': 'P_elec uses the COP you entered. It must be the rating at design conditions, not a generic value.',
       'coldroom.warn.uPlaceholder': 'U_door or U_floor not entered: U_panel = {u} W/m2K is used as a placeholder. Enter the actual door and floor values.',
@@ -5311,10 +5416,12 @@ select.input { direction: inherit; }
     'coldroom.neg.title': 'ملاحظات الغرف السالبة (تحقق للمهندس، ليست قيماً محسوبة)',
     'coldroom.neg.1': 'تحقق من وجود سخانات لإطار الباب وحوافه لمنع تكوّن الجليد عليها.',
     'coldroom.neg.2': 'تحقق من عزل الأرضية أو تسخينها ضد رفع الصقيع، حسب تصميم الأساس.',
-    'coldroom.neg.3': 'تحقق من أن T_fp أدنى من T_room، ومن أن حمل إزالة الثلج (defrost) داخل في الحمل.',
+    'coldroom.neg.3': 'إذا كان المنتج يتجمد داخل الغرفة (T_fp أعلى من T_room)، تحقق من إدخال الحرارة الكامنة وcp تحت التجمد، ومن أن حمل إزالة الثلج (defrost) داخل في الحمل.',
     'coldroom.to.title': 'حصر الألواح (Take-off)',
     'coldroom.to.pw': 'عرض اللوح المطلوب (pw)',
     'coldroom.to.need': 'أدخل عرض اللوح لحساب الحصر.',
+    'coldroom.to.exHelp': 'مثال H: غرفة المثال A (10 × 10 × 3 م) بعرض لوح 1.15 م: 36 لوح جدار، 9 سقف، 9 أرضية.',
+    'coldroom.to.exBtn': 'مثال H: عرض لوح 1.15 م',
     'takeoff.f.L': 'الطول L', 'takeoff.f.W': 'العرض W', 'takeoff.f.H': 'الارتفاع H',
     'takeoff.f.pw': 'عرض اللوح', 'takeoff.f.doorW': 'عرض الباب', 'takeoff.f.doorH': 'ارتفاع الباب',
     'takeoff.err.num': 'قيمة غير صالحة أو غير موجبة: {field}',
@@ -5334,10 +5441,12 @@ select.input { direction: inherit; }
     'coldroom.neg.title': 'Negative room notes (checks for the engineer, not computed values)',
     'coldroom.neg.1': 'Check for door frame and edge heaters to prevent ice forming on them.',
     'coldroom.neg.2': 'Check floor insulation or floor heating against frost heave, per the foundation design.',
-    'coldroom.neg.3': 'Check that T_fp is below T_room, and that defrost load is included in the load.',
+    'coldroom.neg.3': 'If the product freezes in the room (T_fp above T_room), check that the latent heat and below-freezing cp are entered, and that the defrost load is included.',
     'coldroom.to.title': 'Panel take-off',
     'coldroom.to.pw': 'Panel width ordered (pw)',
     'coldroom.to.need': 'Enter the panel width to compute the take-off.',
+    'coldroom.to.exHelp': 'Example H: the Example A room (10 × 10 × 3 m) with 1.15 m panels gives 36 wall, 9 ceiling and 9 floor panels.',
+    'coldroom.to.exBtn': 'Example H: 1.15 m panels',
     'takeoff.f.L': 'Length L', 'takeoff.f.W': 'Width W', 'takeoff.f.H': 'Height H',
     'takeoff.f.pw': 'Panel width', 'takeoff.f.doorW': 'Door width', 'takeoff.f.doorH': 'Door height',
     'takeoff.err.num': 'Invalid or non-positive value: {field}',
@@ -5436,8 +5545,14 @@ select.input { direction: inherit; }
         render(c.input, res);
         UA.storage.set('last.coldroom', {
           label: UA.t('coldroom.title'),
-          values: { Q0: res.Q0, Qdesign: res.qDesign, Qtrans: res.qTrans, Qsub: res.qSub, Pelec: res.pElec, U: res.U },
-          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/m2K' },
+          values: {
+            Q0: res.Q0, Qdesign: res.qDesign, Qtrans: res.qTrans, Qsub: res.qSub, Pelec: res.pElec, U: res.U,
+            // Electrical items for the load schedule import (rated, not duty-weighted)
+            fans_kW: c.input.nFan * c.input.pFan,
+            lights_kW: c.input.pLight * c.input.roomLength * c.input.roomWidth / 1000,
+            defrost_kW: c.input.eDefrost
+          },
+          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/m2K', fans_kW: 'kW', lights_kW: 'kW', defrost_kW: 'kW' },
           when: new Date().toISOString()
         });
       }
@@ -5519,9 +5634,11 @@ select.input { direction: inherit; }
 
       // Take-off card. Uses the room geometry from the form. Panel width is entered here, not in the engine.
       function takeoffCard(input) {
-        var pw = NaN;
+        var pw = UA.num(UA.storage.get('form.coldroom.pw', ''));
         var body = UA.h('div', { class: 'stack' });
+        var out2 = UA.h('div', { class: 'stack' });
         function redraw() {
+          var body = out2;
           body.innerHTML = '';
           if (!(typeof pw === 'number' && isFinite(pw) && pw > 0)) {
             body.appendChild(UA.warnings([UA.t('coldroom.to.need')], 'info'));
@@ -5553,10 +5670,18 @@ select.input { direction: inherit; }
             return Object.assign({}, s, { label: UA.t(s.label) });
           })));
         }
-        body.appendChild(UA.field({
-          id: 'cr-pw', label: UA.t('coldroom.to.pw'), value: '', unit: 'm',
-          onChange: function (n) { pw = n; redraw(); }
-        }));
+        var pwField = UA.field({
+          id: 'cr-pw', label: UA.t('coldroom.to.pw'), value: isFinite(pw) ? pw : '', unit: 'm',
+          help: UA.t('coldroom.to.exHelp'),
+          onChange: function (n, raw) { pw = n; UA.storage.set('form.coldroom.pw', raw); redraw(); }
+        });
+        body.appendChild(pwField);
+        body.appendChild(UA.h('div', { class: 'row' }, UA.button(UA.t('coldroom.to.exBtn'), function () {
+          pw = 1.15; UA.storage.set('form.coldroom.pw', '1.15');
+          var inp = pwField.querySelector('input'); if (inp) inp.value = '1.15';
+          redraw();
+        }, 'ghost')));
+        body.appendChild(out2);
         redraw();
         return UA.card(UA.t('coldroom.to.title'), body);
       }
@@ -5598,18 +5723,21 @@ select.input { direction: inherit; }
           id: 'cr-example', label: UA.t('examples.load'), value: list[0].id,
           options: list.map(function (x) { return { value: x.id, label: exName(x) }; })
         });
-        return UA.card(null, UA.h('div', { class: 'row' }, sel,
-          UA.button(UA.t('examples.apply'), function () {
+        var applyBtn = UA.button(UA.t('examples.apply'), function () {
             var id = sel.querySelector('select').value;
             var ex = list.filter(function (x) { return x.id === id; })[0];
             if (!ex) return;
-            Object.keys(ex.data).forEach(function (k) { st[k] = ex.data[k]; });
+            // Optional fields the example leaves out are cleared, so earlier typing does not leak into the example.
+            GROUPS.forEach(function (g) { g.f.forEach(function (f) { if (f.optional) st[f.k] = ''; }); });
+            Object.keys(ex.data).forEach(function (k) { st[k] = ex.data[k] === null ? '' : ex.data[k]; });
             save();
             out.innerHTML = '';
             lastRun = null;
             buildForm();
             UA.toast(UA.t('examples.loaded'));
-          })));
+          });
+        applyBtn.setAttribute('data-example-apply', '');
+        return UA.card(null, UA.h('div', { class: 'row' }, sel, applyBtn));
       }
 
       el.appendChild(UA.h('div', { class: 'page-head' },
@@ -5964,7 +6092,7 @@ select.input { direction: inherit; }
         if (!res.ok) { out.appendChild(UA.warnings(res.errors.map(function (e) { return msg(e, 'block'); }), 'error')); return; }
         renderBlock(res);
         var prev = UA.storage.get('last.hvac', null);
-        var values = Object.assign({}, prev && prev.values, { Qtotal: res.Qtotal, Vsup: res.Vsup, Qs: res.Qs, Ql: res.Ql });
+        var values = Object.assign({}, prev && prev.values, { Qtotal: res.Qtotal, Vsup: res.Vsup, Qs: res.Qs, Ql: res.Ql, ACH: res.ach });
         var units = Object.assign({}, prev && prev.units, { Qtotal: 'kW', Vsup: 'm3/s', Qs: 'kW', Ql: 'kW' });
         if (typeof res.ach === 'number') { values.ACH = res.ach; units.ACH = '1/h'; }
         UA.storage.set('last.hvac', { label: UA.t('hvac.title'), values: values, units: units, when: new Date().toISOString() });
@@ -6100,6 +6228,7 @@ select.input { direction: inherit; }
 
   UA.addStrings('ar', {
     'electrical.title': 'الأحمال الكهربائية والمحول',
+    'electrical.nav': 'الكهرباء',
     'electrical.intro': 'جدول الأحمال، حجم المحول، تيار الحمل، هبوط الجهد، وتصحيح معامل القدرة. كل نتيجة لها خطوات حساب.',
     'electrical.disclaimer': 'قيم تصميم أولية. راجع المحول والكابل ومعايير التركيب المعتمدة في موقعك قبل الشراء أو التركيب.',
     'electrical.example': 'تحميل مثال',
@@ -6113,6 +6242,16 @@ select.input { direction: inherit; }
     'electrical.col.qty': 'qty (عدد)',
     'electrical.remove': 'حذف',
     'electrical.addRow': 'إضافة حمل',
+    'electrical.import': 'استيراد أحمال غرفة التبريد والتبريد',
+    'electrical.import.none': 'لا توجد نتائج محفوظة من غرفة التبريد أو قسم التبريد. احسبهم أولاً.',
+    'electrical.import.done': 'أُضيف {n} حمل. معاملات القدرة والكفاءة تقديرية: راجعها من بيانات المعدات.',
+    'electrical.import.same': 'الأحمال المستوردة موجودة بالفعل في الجدول.',
+    'electrical.imp.comp': 'ضاغط التبريد{m}',
+    'electrical.imp.fans': 'مراوح المبخر (غرفة التبريد)',
+    'electrical.imp.lights': 'إنارة غرفة التبريد',
+    'electrical.imp.defrost': 'سخانات إزالة الثلج',
+    'electrical.col.i': 'I عند الحمل الكامل',
+    'electrical.h.i': 'تيار كل بند عند الحمل الكامل (كل الكمية، بدون معامل الطلب)، ثلاثي الأوجه: I = P_in / (√3 · V · PF).',
     'electrical.noRows': 'لا توجد أحمال. أضف حملاً أو حمّل مثالاً.',
     'electrical.basisNote': 'الصف الجديد يبدأ بقيم تقديرية: η = 0.90 و PF = 0.85 و DF = 1.0 و qty = 1. استبدلها بقيم اللوحة الاسمية.',
     'electrical.params': 'بيانات الموقع والكابل',
@@ -6195,6 +6334,7 @@ select.input { direction: inherit; }
   });
   UA.addStrings('en', {
     'electrical.title': 'Electrical loads and transformer',
+    'electrical.nav': 'Electrical',
     'electrical.intro': 'Load schedule, transformer rating, current, voltage drop and power factor correction. Every result has a calculation trail.',
     'electrical.disclaimer': 'Preliminary design values. Check the transformer, cable and installation standard that applies at your site before buying or installing.',
     'electrical.example': 'Load example',
@@ -6208,6 +6348,16 @@ select.input { direction: inherit; }
     'electrical.col.qty': 'qty (count)',
     'electrical.remove': 'Remove',
     'electrical.addRow': 'Add load',
+    'electrical.import': 'Import cold room and refrigeration loads',
+    'electrical.import.none': 'No saved results from the cold room or refrigeration sections. Calculate them first.',
+    'electrical.import.done': '{n} loads added. Their PF and efficiency are estimates: check them against the equipment data.',
+    'electrical.import.same': 'The imported loads are already in the schedule.',
+    'electrical.imp.comp': 'Refrigeration compressor{m}',
+    'electrical.imp.fans': 'Evaporator fans (cold room)',
+    'electrical.imp.lights': 'Cold room lighting',
+    'electrical.imp.defrost': 'Defrost heaters',
+    'electrical.col.i': 'I at full load',
+    'electrical.h.i': 'Current per item at full load (whole quantity, no demand factor), three-phase: I = P_in / (√3 · V · PF).',
     'electrical.noRows': 'No loads. Add a load or load an example.',
     'electrical.basisNote': 'A new row starts with estimates: η = 0.90, PF = 0.85, DF = 1.0, qty = 1. Replace them with nameplate values.',
     'electrical.params': 'Site and cable data',
@@ -6294,6 +6444,30 @@ select.input { direction: inherit; }
   // Module-level state: survives language switches and re-mounts.
   var uidSeq = 1;
   var form = null;
+  var FORM_KEY = 'form.electrical';
+  function saveForm() {
+    if (!form) return;
+    UA.storage.set(FORM_KEY, {
+      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty }; }),
+      V_LL: form.V_LL, LF: form.LF, R_ohm_km: form.R_ohm_km, X_ohm_km: form.X_ohm_km, L_m: form.L_m, PF_target: form.PF_target
+    });
+  }
+
+  // Rows built from the cold room and refrigeration results (last.coldroom, last.refrig).
+  // Electrical input is entered as kW_out with η = 1, so P_in equals the input power. PF values are estimates.
+  function linkedRows() {
+    var lc = UA.storage.get('last.coldroom', null), lr = UA.storage.get('last.refrig', null);
+    var cv = lc && lc.values ? lc.values : {}, rv = lr && lr.values ? lr.values : {};
+    function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
+    var rows = [];
+    var pComp = pos(rv.P_kW) ? rv.P_kW : (pos(cv.Pelec) ? cv.Pelec : null);
+    if (pComp) rows.push({ name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
+    if (pos(cv.fans_kW)) rows.push({ name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
+    if (pos(cv.lights_kW)) rows.push({ name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
+    if (pos(cv.defrost_kW)) rows.push({ name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
+    return rows;
+  }
+  function round3(x) { return Math.round(x * 1000) / 1000; }
 
   function rowFrom(src) {
     var s = src || {};
@@ -6316,13 +6490,20 @@ select.input { direction: inherit; }
     return null;
   }
   function blankRow() {
-    return rowFrom({ name: '', kW_out: '', eta: 0.9, PF: 0.85, DF: 1, qty: 1 });
+    // kW 0 keeps the totals valid until the user types the load.
+    return rowFrom({ name: '', kW_out: 0, eta: 0.9, PF: 0.85, DF: 1, qty: 1 });
   }
   function shown(v) { return v === undefined || v === null ? '' : String(v); }
 
+  // Engine symbols in messages are shown with their on-screen labels.
+  var SYM_LABEL = { V_LL: 'electrical.p.V_LL', LF: 'electrical.p.LF', R: 'electrical.p.R', X: 'electrical.p.X', L: 'electrical.p.L', PF2: 'electrical.p.PFt' };
   function messages(list) {
     var seen = {};
-    return (list || []).map(function (w) { return T(w.key, w.vars); }).filter(function (m) {
+    return (list || []).map(function (w) {
+      var vars = Object.assign({}, w.vars || {});
+      if (vars.sym && SYM_LABEL[vars.sym]) vars.sym = T(SYM_LABEL[vars.sym]);
+      return T(w.key, vars);
+    }).filter(function (m) {
       if (seen[m]) return false;
       seen[m] = true;
       return true;
@@ -6339,9 +6520,13 @@ select.input { direction: inherit; }
   UA.registerModule({
     id: 'electrical',
     titleKey: 'electrical.title',
+    navKey: 'electrical.nav',
     order: 50,
     mount: function (el, ctx) {
-      if (!form) form = formFrom(exampleData('D'));
+      if (!form) {
+        var saved = UA.storage.get(FORM_KEY, null);
+        form = saved && Array.isArray(saved.items) ? formFrom(saved) : formFrom(exampleData('D'));
+      }
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var tbody = UA.h('tbody');
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
@@ -6354,8 +6539,17 @@ select.input { direction: inherit; }
             PF: UA.num(r.PF), DF: UA.num(r.DF), qty: UA.num(r.qty)
           };
         });
+        saveForm();
+        form.items.forEach(function (r) { if (r._iCell) r._iCell.textContent = '—'; });
         var ls = EL().loadSchedule(items, {});
         if (!ls.ok) { resBox.appendChild(UA.warnings(messages(ls.errors), 'error')); return; }
+        var Vrow = UA.num(form.V_LL);
+        ls.rows.forEach(function (row, i) {
+          var r = form.items[i];
+          if (!r || !r._iCell) return;
+          var I = Vrow > 0 ? row.P_in / row.PF * 1000 / (Math.sqrt(3) * Vrow) : NaN;
+          r._iCell.textContent = UA.fmt(I, 1) + ' A';
+        });
 
         var V = UA.num(form.V_LL), LF = UA.num(form.LF), R = UA.num(form.R_ohm_km);
         var X = UA.num(form.X_ohm_km), L = UA.num(form.L_m), PFt = UA.num(form.PF_target);
@@ -6458,6 +6652,7 @@ select.input { direction: inherit; }
           cellInput(r, 'PF', T('electrical.col.pf') + ' ' + n),
           cellInput(r, 'DF', T('electrical.col.df') + ' ' + n),
           cellInput(r, 'qty', T('electrical.col.qty') + ' ' + n),
+          UA.h('td', { class: 'mono' }, r._iCell = UA.h('span', null, '—')),
           UA.h('td', null, UA.button(T('electrical.remove'), function () {
             form.items = form.items.filter(function (x) { return x !== r; });
             renderRows();
@@ -6468,7 +6663,7 @@ select.input { direction: inherit; }
       function renderRows() {
         tbody.textContent = '';
         if (!form.items.length) {
-          tbody.appendChild(UA.h('tr', null, UA.h('td', { colspan: 7, class: 'note' }, T('electrical.noRows'))));
+          tbody.appendChild(UA.h('tr', null, UA.h('td', { colspan: 8, class: 'note' }, T('electrical.noRows'))));
           return;
         }
         form.items.forEach(function (r, i) { tbody.appendChild(rowEl(r, i)); });
@@ -6483,7 +6678,7 @@ select.input { direction: inherit; }
       }
 
       var exOptions = [{ value: '', label: T('electrical.exPick') }].concat(
-        UA.getExamples('electrical').map(function (ex) { return { value: ex.id, label: ex.name }; }));
+        UA.getExamples('electrical').map(function (ex) { return { value: ex.id, label: (typeof ex.name === 'object' ? ex.name[UA.lang] : ex.name) }; }));
       var exSelect = UA.select({
         id: 'elx-example', label: T('electrical.example'), options: exOptions, value: '',
         onChange: function (v) {
@@ -6502,6 +6697,7 @@ select.input { direction: inherit; }
           UA.h('th', null, T('electrical.col.pf')),
           UA.h('th', null, T('electrical.col.df')),
           UA.h('th', null, T('electrical.col.qty')),
+          UA.h('th', { title: T('electrical.h.i') }, T('electrical.col.i')),
           UA.h('th', null, '')
         )),
         tbody);
@@ -6518,7 +6714,19 @@ select.input { direction: inherit; }
             form.items.push(blankRow());
             renderRows();
             calcAndShow();
-          })),
+          }), UA.button(T('electrical.import'), function () {
+            var add = linkedRows();
+            if (!add.length) { UA.toast(T('electrical.import.none')); return; }
+            var names = {};
+            form.items.forEach(function (r) { names[r.name] = true; });
+            var fresh = add.filter(function (x) { return !names[x.name]; });
+            if (!fresh.length) { UA.toast(T('electrical.import.same')); return; }
+            form.items = form.items.concat(fresh.map(rowFrom));
+            renderRows();
+            calcAndShow();
+            UA.toast(T('electrical.import.done', { n: fresh.length }));
+          }, 'ghost')),
+          UA.h('p', { class: 'note' }, T('electrical.h.i')),
           UA.h('p', { class: 'note' }, T('electrical.basisNote')))));
       el.appendChild(UA.card(T('electrical.params'),
         UA.h('div', { class: 'grid-2' },
@@ -6542,7 +6750,7 @@ select.input { direction: inherit; }
 /* BMS simulation module. Owner: calc-power.
  * Uses UA.calc.bms (SPEC section 5). Form state is kept at module level so a language switch
  * keeps the inputs. The chart is an inline SVG built with createElementNS (no libraries).
- * Simplified model: humidity uses a simplified coil model; this is not a real control sequence.
+ * Simplified model: moisture is removed or added directly (no coil model); this is not a real control sequence.
  */
 (function () {
   'use strict';
@@ -6583,8 +6791,8 @@ select.input { direction: inherit; }
 
   UA.addStrings('ar', {
     'bms.title': 'محاكاة BMS',
-    'bms.intro': 'محاكاة غرفة بمعادلة طاقة مبسطة، وتحكم PI في الحرارة، وتحكم تناسبي في الرطوبة. جرّب الإعدادات قبل التشغيل.',
-    'bms.disclaimer': 'نموذج مبسط: الرطوبة تستخدم نموذج ملف تبريد مبسطاً ولا تمثل تسلسل تحكم حقيقياً. راجع الإعدادات مع مورد نظام التحكم قبل التشغيل.',
+    'bms.intro': 'محاكاة غرفة بمعادلة طاقة مبسطة، وتحكم PI في الحرارة، وتحكم تناسبي في الرطوبة. استخدمها لفهم سلوك الحلقة، وليس لضبط معاملات الموقع.',
+    'bms.disclaimer': 'نموذج مبسط: الرطوبة تُزال أو تُضاف مباشرة بدون نموذج لملف التبريد، ولا يوجد تأخير للحساس أو المشغّل. السعة الحرارية الافتراضية للهواء فقط، فالغرفة الحقيقية أبطأ بكثير. معاملات PI من هنا لا تنتقل للموقع كما هي.',
     'bms.hint': 'الإعدادات الافتراضية هي مثال E. قيم الرطوبة تقديرية وليست بيانات مورد.',
     'bms.example': 'تحميل مثال',
     'bms.exPick': 'اختر مثالاً',
@@ -6624,7 +6832,7 @@ select.input { direction: inherit; }
     'bms.chart.legend': 'الخط الكامل: القيمة. الخط المتقطع: نقاط الضبط. Q_cool باللون الأزرق، Q_heat باللون البرتقالي.',
     'bms.steps': 'خطوات الحساب',
     'bms.f.V': 'V: حجم الغرفة',
-    'bms.f.C_th': 'C_th: السعة الحرارية',
+    'bms.f.C_th': 'C_th: السعة الحرارية (الافتراضي: الهواء فقط)',
     'bms.f.UA': 'UA: معامل الفقد عبر الغلاف',
     'bms.f.T_out': 'T_out: حرارة الخارج',
     'bms.f.Q_gain': 'Q_gain: حمل داخلي ثابت',
@@ -6652,6 +6860,7 @@ select.input { direction: inherit; }
     'bms.f.duration_h': 'duration: مدة المحاكاة',
     'bms.err.noPsychro': 'وحدة السايكرومتري غير محمّلة.',
     'bms.err.psy': 'حسابات الرطوبة غير صالحة لهذه القيم.',
+    'bms.err.dtUnstable': 'المحاكاة تباعدت: dt = {dt} s أكبر من حد الاستقرار التقريبي {limit} s (2·C_th / (Kp + UA)). قلّل dt.',
     'bms.err.pos': '{sym} يجب أن تكون أكبر من 0.',
     'bms.err.nonneg': '{sym} يجب أن تكون صفراً أو أكبر.',
     'bms.err.pct': '{sym} يجب أن تكون بين 0 و 100 %.',
@@ -6666,8 +6875,8 @@ select.input { direction: inherit; }
   });
   UA.addStrings('en', {
     'bms.title': 'BMS simulation',
-    'bms.intro': 'Lumped room simulation with an energy balance, PI temperature control and proportional humidity control. Test settings before commissioning.',
-    'bms.disclaimer': 'Simplified model: humidity uses a simplified coil model and does not represent a real control sequence. Check settings with the control-system supplier before commissioning.',
+    'bms.intro': 'Lumped room simulation with an energy balance, PI temperature control and proportional humidity control. Use it to see how the loop behaves, not to tune site gains.',
+    'bms.disclaimer': 'Simplified model: moisture is removed or added directly with no coil model, and there is no sensor or actuator lag. The default thermal capacity is air only, so a real room responds much more slowly. PI gains from here do not transfer to site as they are.',
     'bms.hint': 'Default settings are Example E. Humidity values are estimates, not supplier data.',
     'bms.example': 'Load example',
     'bms.exPick': 'Choose an example',
@@ -6707,7 +6916,7 @@ select.input { direction: inherit; }
     'bms.chart.legend': 'Solid line: value. Dashed: setpoints. Q_cool in blue, Q_heat in orange.',
     'bms.steps': 'Calculation steps',
     'bms.f.V': 'V: room volume',
-    'bms.f.C_th': 'C_th: thermal capacity',
+    'bms.f.C_th': 'C_th: thermal capacity (default: air only)',
     'bms.f.UA': 'UA: envelope heat loss coefficient',
     'bms.f.T_out': 'T_out: outdoor temperature',
     'bms.f.Q_gain': 'Q_gain: constant internal gain',
@@ -6735,6 +6944,7 @@ select.input { direction: inherit; }
     'bms.f.duration_h': 'duration: simulated time',
     'bms.err.noPsychro': 'The psychrometric module is not loaded.',
     'bms.err.psy': 'Humidity calculation is not valid for these values.',
+    'bms.err.dtUnstable': 'The simulation diverged: dt = {dt} s is above the approximate stability limit {limit} s (2·C_th / (Kp + UA)). Reduce dt.',
     'bms.err.pos': '{sym} must be greater than 0.',
     'bms.err.nonneg': '{sym} must be 0 or more.',
     'bms.err.pct': '{sym} must be between 0 and 100 %.',
@@ -6835,7 +7045,10 @@ select.input { direction: inherit; }
     titleKey: 'bms.title',
     order: 60,
     mount: function (el, ctx) {
-      if (!form) form = copyData(exampleData('E') || {});
+      if (!form) {
+        var saved = UA.storage.get('form.bms', null);
+        form = saved && typeof saved === 'object' ? saved : copyData(exampleData('E') || {});
+      }
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
 
@@ -6894,11 +7107,12 @@ select.input { direction: inherit; }
           label: T('bms.title'),
           values: {
             T_final: s.T_final, Qcool_tail_mean: s.Qcool_tail_mean, Qheat_tail_mean: s.Qheat_tail_mean,
-            Qcool_max: s.Qcool_max, energy_cool_kWh: s.energy_cool_kWh, alarm_events: s.alarm_events
+            Qcool_max: s.Qcool_max, energy_cool_kWh: s.energy_cool_kWh, alarm_events: s.alarm_events,
+            maxExcursion_K: s.maxExcursion_K
           },
           units: {
             T_final: '°C', Qcool_tail_mean: 'kW', Qheat_tail_mean: 'kW', Qcool_max: 'kW',
-            energy_cool_kWh: 'kWh', alarm_events: ''
+            energy_cool_kWh: 'kWh', alarm_events: '', maxExcursion_K: 'K'
           },
           when: new Date().toISOString()
         });
@@ -6908,18 +7122,19 @@ select.input { direction: inherit; }
         var key = f.key;
         return UA.field({
           id: 'bms-' + key, label: T('bms.f.' + key), value: form[key], unit: f.unit,
-          onChange: function (n, raw) { form[key] = raw; }
+          onChange: function (n, raw) { form[key] = raw; UA.storage.set('form.bms', form); }
         });
       }
 
       var exOptions = [{ value: '', label: T('bms.exPick') }].concat(
-        UA.getExamples('bms').map(function (ex) { return { value: ex.id, label: ex.name }; }));
+        UA.getExamples('bms').map(function (ex) { return { value: ex.id, label: (typeof ex.name === 'object' ? ex.name[UA.lang] : ex.name) }; }));
       var exSelect = UA.select({
         id: 'bms-example', label: T('bms.example'), options: exOptions, value: '',
         onChange: function (v) {
           var data = exampleData(v);
           if (!data) return;
           form = copyData(data);
+          UA.storage.set('form.bms', form);
           rerender();
         }
       });
@@ -6987,17 +7202,56 @@ select.input { direction: inherit; }
   function T(key, vars) { return UA.t(key, vars); }
   function isNum(x) { return typeof x === 'number' && isFinite(x); }
   function numOrEmpty(x) { return isNum(x) ? x : ''; }
-  function msg(w) { return T(w.key, w.vars || {}); }
+  // Engine messages name engine inputs (K, dT, P ...). FIELD_MAP turns them into the labels on screen.
+  function msg(w, fieldMap) {
+    var vars = Object.assign({}, w.vars || {});
+    ['field', 'field2'].forEach(function (f) {
+      if (vars[f] === undefined) return;
+      var formKey = fieldMap && fieldMap[vars[f]] ? fieldMap[vars[f]] : vars[f];
+      var label = T('refrig.f.' + formKey);
+      vars[f] = label === 'refrig.f.' + formKey ? vars[f] : label;
+    });
+    return T(w.key, vars);
+  }
+  var MAP_SWEPT = { Q0: 'Q0', q: 'q', vs: 'vs', etaV: 'etaV' };
+  var MAP_EVAP = { Q: 'Q0', K: 'coilK', dT: 'coilDT', dTair: 'coilDTair', vol: 'roomVol' };
+  var MAP_COND = { Q: 'Q0', Q0: 'Q0', P: 'Pelec', K: 'condK', dT: 'condDT', dTair: 'condDTair' };
+  var MAP_HP = { Q0: 'Q0', P: 'Pelec', T0: 'hpT0', Tk: 'hpTk' };
 
   UA.addStrings('ar', {
     'refrig.title': 'التبريد: اختيار الضاغط والمبخر والمكثف والتدقيق',
+    'refrig.nav': 'التبريد والمضخة الحرارية',
     'refrig.intro': 'خواص الفريون (q, v_s) وكتالوج الضواغط تُدخلها أنت من جداولك ومن بيانات المصنّع. التطبيق لا يحمل أي بيانات مصنّع.',
     'refrig.example': 'مثال محمّل',
     'refrig.exPick': 'اختر مثالاً',
     'refrig.sec.sel': '1. الضاغط: الحجم المسوح والاختيار من الكتالوج',
     'refrig.sec.coil': '2. المبخر والمكثف والهواء',
-    'refrig.sec.audit': '3. التدقيق الميداني (التسخين والتبريد الزائد)',
-    'refrig.sec.report': '4. بيانات التقرير والطباعة',
+    'refrig.sec.hp': '3. المضخة الحرارية وCOP (الحد النظري كارنو)',
+    'refrig.sec.audit': '4. التدقيق الميداني (التسخين والتبريد الزائد)',
+    'refrig.sec.report': '5. بيانات التقرير والطباعة',
+    'refrig.hp.intro': 'نفس الدائرة تعمل كمضخة حرارية: الحرارة المفيدة عند المكثف Qh = Q0 + P. يُستخدم Q0 وP من القسمين 1 و2.',
+    'refrig.f.hpT0': 'درجة التبخير التصميمية T0',
+    'refrig.f.hpTk': 'درجة التكثيف التصميمية Tk',
+    'refrig.f.hpHours': 'ساعات التشغيل في اليوم',
+    'refrig.f.coilTair': 'حرارة الهواء الداخل للمبخر',
+    'refrig.f.condTair': 'حرارة الهواء الداخل للمكثف',
+    'refrig.btn.hp': 'احسب المضخة الحرارية',
+    'refrig.btn.fromCold': 'خذ Q0 من غرفة التبريد',
+    'refrig.fromCold.none': 'لا توجد نتيجة محفوظة من غرفة التبريد. احسب غرفة التبريد أولاً.',
+    'refrig.fromCold.ok': 'تم أخذ Q0 = {q} kW من غرفة التبريد.',
+    'refrig.res.hp': 'المضخة الحرارية',
+    'refrig.res.hpNeedP': 'أدخل P_elec في القسم 2، أو احسب الضاغط في القسم 1 ليُستخدم P للموديل المختار.',
+    'refrig.err.lift': 'درجة التكثيف يجب أن تكون أعلى من درجة التبخير.',
+    'refrig.warn.aboveCarnot': 'COP أعلى من حد كارنو: البيانات المدخلة غير ممكنة فيزيائياً. راجع Q0 وP وT0 وTk.',
+    'refrig.warn.highCarnot': 'COP يساوي {share} % من حد كارنو، وهذا مرتفع لضاغط حقيقي. راجع البيانات.',
+    'refrig.warn.rhoDefault': 'كثافة الهواء 1.2 kg/m³ (هواء عند 20 °C). أدخل حرارة الهواء للمبخر والمكثف لحساب الكثافة الصحيحة.',
+    'refrig.s.rho': 'كثافة الهواء',
+    'refrig.s.qh': 'الحرارة المفيدة (تسخين)',
+    'refrig.s.copc': 'COP التبريد',
+    'refrig.s.coph': 'COP التسخين',
+    'refrig.s.carh': 'حد كارنو للتسخين',
+    'refrig.s.share': 'النسبة من حد كارنو',
+    'refrig.s.eday': 'الطاقة الكهربائية في اليوم',
     'refrig.f.Q0': 'حمل التبريد Q0',
     'refrig.f.refrigerant': 'الفريون (فلتر اختياري)',
     'refrig.f.voltage': 'التغذية (فلتر اختياري)',
@@ -7058,6 +7312,10 @@ select.input { direction: inherit; }
     'refrig.rep.date': 'التاريخ',
     'refrig.err.num': 'قيمة غير صالحة أو غير موجبة: {field}',
     'refrig.err.eta': 'المردود الحجمي يجب أن يكون بين 0 و 100 %',
+    'refrig.err.temp': 'أدخل قيمة رقمية: {field}',
+    'refrig.err.range': '{field} يجب ألا يكون أكبر من {field2}.',
+    'refrig.err.maxCover': '{field} يجب أن يكون 100 % أو أكثر.',
+    'refrig.csv.none': 'لا توجد نتائج للتصدير بعد. احسب قسماً واحداً على الأقل.',
     'refrig.err.catalogEmpty': 'الكتالوج فارغ أو ينقصه السطر الأول (العناوين).',
     'refrig.err.catalogCols': 'عناوين ناقصة في الكتالوج: {cols}',
     'refrig.err.catalogNum': 'السطر {line}: قيمة غير صالحة في {field}',
@@ -7085,13 +7343,38 @@ select.input { direction: inherit; }
 
   UA.addStrings('en', {
     'refrig.title': 'Refrigeration: compressor selection, coils, audit',
+    'refrig.nav': 'Refrigeration',
     'refrig.intro': 'Refrigerant properties (q, v_s) and catalog rows are entered by you from your tables and manufacturer data. The app ships no manufacturer data.',
     'refrig.example': 'Loaded example',
     'refrig.exPick': 'Pick an example',
     'refrig.sec.sel': '1. Compressor: swept volume and catalog selection',
     'refrig.sec.coil': '2. Evaporator, condenser and air',
-    'refrig.sec.audit': '3. Field audit (superheat and subcooling)',
-    'refrig.sec.report': '4. Report details and print',
+    'refrig.sec.hp': '3. Heat pump and COP (Carnot limit)',
+    'refrig.sec.audit': '4. Field audit (superheat and subcooling)',
+    'refrig.sec.report': '5. Report details and print',
+    'refrig.hp.intro': 'The same circuit works as a heat pump: useful heat at the condenser Qh = Q0 + P. Q0 and P come from sections 1 and 2.',
+    'refrig.f.hpT0': 'Design evaporating temperature T0',
+    'refrig.f.hpTk': 'Design condensing temperature Tk',
+    'refrig.f.hpHours': 'Running hours per day',
+    'refrig.f.coilTair': 'Air temperature entering the evaporator',
+    'refrig.f.condTair': 'Air temperature entering the condenser',
+    'refrig.btn.hp': 'Calculate heat pump',
+    'refrig.btn.fromCold': 'Use Q0 from cold room',
+    'refrig.fromCold.none': 'No saved cold room result. Calculate the cold room first.',
+    'refrig.fromCold.ok': 'Q0 = {q} kW taken from the cold room.',
+    'refrig.res.hp': 'Heat pump',
+    'refrig.res.hpNeedP': 'Enter P_elec in section 2, or calculate the compressor in section 1 so the selected model power is used.',
+    'refrig.err.lift': 'Condensing temperature must be above the evaporating temperature.',
+    'refrig.warn.aboveCarnot': 'COP is above the Carnot limit: the inputs are physically impossible. Check Q0, P, T0 and Tk.',
+    'refrig.warn.highCarnot': 'COP is {share} % of the Carnot limit, which is high for a real compressor. Check the inputs.',
+    'refrig.warn.rhoDefault': 'Air density 1.2 kg/m³ (air at 20 °C). Enter the coil air temperatures to compute the actual density.',
+    'refrig.s.rho': 'Air density',
+    'refrig.s.qh': 'Useful heat (heating)',
+    'refrig.s.copc': 'Cooling COP',
+    'refrig.s.coph': 'Heating COP',
+    'refrig.s.carh': 'Carnot limit, heating',
+    'refrig.s.share': 'Share of the Carnot limit',
+    'refrig.s.eday': 'Electrical energy per day',
     'refrig.f.Q0': 'Refrigeration load Q0',
     'refrig.f.refrigerant': 'Refrigerant (optional filter)',
     'refrig.f.voltage': 'Supply (optional filter)',
@@ -7152,6 +7435,10 @@ select.input { direction: inherit; }
     'refrig.rep.date': 'Date',
     'refrig.err.num': 'Invalid or non-positive value: {field}',
     'refrig.err.eta': 'Volumetric efficiency must be between 0 and 100 %',
+    'refrig.err.temp': 'Enter a number: {field}',
+    'refrig.err.range': '{field} must not be greater than {field2}.',
+    'refrig.err.maxCover': '{field} must be 100 % or more.',
+    'refrig.csv.none': 'No results to export yet. Calculate at least one section.',
     'refrig.err.catalogEmpty': 'The catalog is empty or missing its header row.',
     'refrig.err.catalogCols': 'Missing catalog columns: {cols}',
     'refrig.err.catalogNum': 'Line {line}: invalid value in {field}',
@@ -7183,7 +7470,8 @@ select.input { direction: inherit; }
       Q0: NaN, refrigerant: '', voltage: '', maxCover: 120, catalogText: '',
       q: NaN, vs: NaN, etaV: 82, crossTol: 5,
       coilK: NaN, coilDT: NaN, coilDTair: NaN, roomVol: NaN,
-      Pelec: NaN, condK: NaN, condDT: NaN, condDTair: NaN,
+      Pelec: NaN, condK: NaN, condDT: NaN, condDTair: NaN, coilTair: NaN, condTair: NaN,
+      hpT0: NaN, hpTk: NaN, hpHours: NaN,
       T0: NaN, Tk: NaN, Ts: NaN, Tl: NaN, shMin: NaN, shMax: NaN, scMin: NaN, scMax: NaN,
       proj_company: '', proj_name: '', proj_site: '', proj_eng: '', proj_sup: '', proj_notes: ''
     };
@@ -7197,13 +7485,14 @@ select.input { direction: inherit; }
     })));
   }
 
-  function renderResult(r, title) {
+  function renderResult(r, title, fieldMap) {
     var box = UA.h('div', { class: 'stack' });
+    var m = function (w) { return msg(w, fieldMap); };
     if (!r.ok) {
-      box.appendChild(UA.warnings(r.errors.map(msg), 'error'));
+      box.appendChild(UA.warnings(r.errors.map(m), 'error'));
       return box;
     }
-    if (r.warnings && r.warnings.length) box.appendChild(UA.warnings(r.warnings.map(msg), 'warn'));
+    if (r.warnings && r.warnings.length) box.appendChild(UA.warnings(r.warnings.map(m), 'warn'));
     if (title) box.appendChild(UA.card(title, UA.resultTable([{ label: title, value: r.value, unit: r.unit }])));
     box.appendChild(renderSteps(r.steps));
     return box;
@@ -7233,26 +7522,81 @@ select.input { direction: inherit; }
         }))));
   }
 
-  function csvOf(rows) {
-    var head = ['model', 'brand', 'coverage_pct', 'Q_kW', 'P_kW', 'Vb_m3h', 'status'];
-    var lines = [head.join(',')].concat(rows.map(function (r) {
-      return [r.model, r.brand, (r.cover * 100).toFixed(1), r.Q_kW, r.P_kW, r.Vb_m3h, r.status]
-        .map(function (c) { return '"' + String(c).split('"').join('""') + '"'; }).join(',');
-    }));
+  function q(c) { return '"' + String(c === null || c === undefined ? '' : c).split('"').join('""') + '"'; }
+  // One CSV with the project fields, every calculated result, and the catalog selection table.
+  function csvOf(st, last) {
+    var lines = [];
+    function kv(label, value, unit) { lines.push([label, value, unit || ''].map(q).join(',')); }
+    ['proj_company', 'proj_name', 'proj_site', 'proj_eng', 'proj_sup', 'proj_notes'].forEach(function (k) {
+      if (st[k]) kv(T('refrig.f.' + k), st[k]);
+    });
+    kv(T('refrig.rep.date'), new Date().toISOString().slice(0, 10));
+    lines.push('');
+    if (isNum(st.Q0)) kv(T('refrig.f.Q0'), st.Q0, 'kW');
+    if (last.sel && last.sel.best) kv(T('refrig.res.best'), last.sel.best.brand + ' ' + last.sel.best.model);
+    if (last.swept && last.swept.ok) kv(T('refrig.res.vb'), last.swept.value.toFixed(3), 'm³/h');
+    if (last.evap && last.evap.ok) {
+      kv(T('refrig.res.evap') + ': A', last.evap.value.toFixed(2), 'm²');
+      kv(T('refrig.res.evap') + ': ' + T('refrig.s.airflow'), last.evap.airflow.toFixed(0), 'm³/h');
+    }
+    if (last.cond) { kv(T('refrig.s.qk'), last.cond.qk.toFixed(2), 'kW'); kv(T('refrig.res.cond') + ': A', last.cond.area.toFixed(2), 'm²'); }
+    if (last.hp) {
+      kv(T('refrig.s.qh'), last.hp.Qh.toFixed(2), 'kW');
+      kv(T('refrig.s.coph'), last.hp.copH.toFixed(2));
+      kv(T('refrig.s.share'), (last.hp.shareH * 100).toFixed(1), '%');
+      if (last.hp.eDay !== null) kv(T('refrig.s.eday'), last.hp.eDay.toFixed(1), 'kWh/day');
+    }
+    if (last.audit) { kv(T('refrig.s.sh'), last.audit.sh.toFixed(1), 'K'); kv(T('refrig.s.sc'), last.audit.sc.toFixed(1), 'K'); }
+    var rows = last.sel ? last.sel.rows : [];
+    if (rows.length) {
+      lines.push('');
+      lines.push(['model', 'brand', 'coverage_pct', 'Q_kW', 'P_kW', 'Vb_m3h', 'status'].map(q).join(','));
+      rows.forEach(function (r) { lines.push([r.model, r.brand, (r.cover * 100).toFixed(1), r.Q_kW, r.P_kW, r.Vb_m3h, r.status].map(q).join(',')); });
+    }
     return '﻿' + lines.join('\r\n');
+  }
+  function hasResults(last) {
+    return !!(last.sel || (last.swept && last.swept.ok) || (last.evap && last.evap.ok) || last.cond || last.hp || last.audit);
   }
 
   UA.registerModule({
     id: 'refrig',
     order: 35,
     titleKey: 'refrig.title',
+    navKey: 'refrig.nav',
     mount: function (el) {
       var st = UA.storage.get(FORM_KEY, null);
       if (!st || typeof st !== 'object') st = defaults();
-      var last = { sel: null, swept: null, evap: null, cond: null, audit: null };
+      st = Object.assign(defaults(), st);
+      var last = { sel: null, swept: null, evap: null, cond: null, audit: null, hp: null };
 
       function save() { UA.storage.set(FORM_KEY, st); }
-      function resetLast() { last = { sel: null, swept: null, evap: null, cond: null, audit: null }; }
+      function resetLast() { last = { sel: null, swept: null, evap: null, cond: null, audit: null, hp: null }; }
+
+      // Results other sections read (qualification basis, electrical import). CONTRACT section 3.
+      function publish() {
+        var best = last.sel && last.sel.best;
+        var values = {
+          Q0: isNum(st.Q0) ? st.Q0 : null,
+          P_kW: isNum(st.Pelec) ? st.Pelec : (best ? best.P_kW : null),
+          I_A: best && isNum(best.A) ? best.A : null,
+          model: best ? (best.brand + ' ' + best.model) : null,
+          Vb: last.swept && last.swept.ok ? last.swept.value : null,
+          Qk: last.cond ? last.cond.qk : null,
+          Qh: last.hp ? last.hp.Qh : null,
+          COP_h: last.hp ? last.hp.copH : null
+        };
+        UA.storage.set('last.refrig', {
+          label: T('refrig.title'), values: values,
+          units: { Q0: 'kW', P_kW: 'kW', I_A: 'A', model: '', Vb: 'm3/h', Qk: 'kW', Qh: 'kW', COP_h: '' },
+          when: new Date().toISOString()
+        });
+      }
+      function airRho(T) {
+        if (!isNum(T)) return null;
+        var psy = UA.calc.psychro;
+        return psy.density(T, 0);   // dry air at the coil air temperature
+      }
 
       function numField(key, unit) {
         return UA.field({
@@ -7285,7 +7629,7 @@ select.input { direction: inherit; }
           Q0: st.Q0, maxCover: maxCover,
           refrigerant: st.refrigerant || null, voltage: st.voltage || null
         });
-        if (!sel.ok) { selOut.appendChild(renderResult(sel)); return; }
+        if (!sel.ok) { selOut.appendChild(renderResult(sel, null, MAP_SWEPT)); return; }
         last.sel = sel;
 
         var box = UA.h('div', { class: 'stack' });
@@ -7296,12 +7640,12 @@ select.input { direction: inherit; }
           ])));
         }
         box.appendChild(UA.card(T('refrig.col.model'), selectionTable(sel.rows)));
-        if (sel.warnings.length) box.appendChild(UA.warnings(sel.warnings.map(msg), 'warn'));
+        if (sel.warnings.length) box.appendChild(UA.warnings(sel.warnings.map(function (w) { return msg(w); }), 'warn'));
 
         var sw = R.swept({ Q0: st.Q0, q: st.q, vs: st.vs, etaV: isNum(st.etaV) ? st.etaV / 100 : NaN });
         if (sw.ok) {
           last.swept = sw;
-          box.appendChild(renderResult(sw, T('refrig.res.vb')));
+          box.appendChild(renderResult(sw, T('refrig.res.vb'), MAP_SWEPT));
           var tol = isNum(st.crossTol) ? st.crossTol / 100 : 0.05;
           var cr = R.crossRef(cat.rows, sw.value, tol);
           var crossRows = (cr.rows || []).map(function (r) {
@@ -7311,28 +7655,54 @@ select.input { direction: inherit; }
           });
           box.appendChild(UA.card(T('refrig.res.cross'), selectionTable(crossRows)));
         } else if (isNum(st.q) || isNum(st.vs) || isNum(st.etaV)) {
-          box.appendChild(renderResult(sw));
+          box.appendChild(renderResult(sw, null, MAP_SWEPT));
         }
         box.appendChild(UA.warnings([T('refrig.res.rating')], 'info'));
         selOut.appendChild(box);
+        publish();
       }
 
       function runCoil(coilOut) {
         coilOut.innerHTML = '';
-        var evap = R.coil({ Q: st.Q0, K: st.coilK, dT: st.coilDT, dTair: st.coilDTair, vol: isNum(st.roomVol) ? st.roomVol : null });
+        var evap = R.coil({ Q: st.Q0, K: st.coilK, dT: st.coilDT, dTair: st.coilDTair, vol: isNum(st.roomVol) ? st.roomVol : null, rho: airRho(st.coilTair) });
         last.evap = evap;
         var P = isNum(st.Pelec) ? st.Pelec : (last.sel && last.sel.best ? last.sel.best.P_kW : NaN);
         var qk = R.condenserHeat(st.Q0, P);
-        var cond = qk.ok ? R.coil({ Q: qk.value, K: st.condK, dT: st.condDT, dTair: st.condDTair, vol: null }) : qk;
+        var cond = qk.ok ? R.coil({ Q: qk.value, K: st.condK, dT: st.condDT, dTair: st.condDTair, vol: null, rho: airRho(st.condTair) }) : qk;
         last.cond = cond.ok ? { qk: qk.value, area: cond.value } : null;
 
         var box = UA.h('div', { class: 'stack' });
-        box.appendChild(UA.card(T('refrig.res.evap'), renderResult(evap)));
-        box.appendChild(UA.card(T('refrig.res.cond'), renderResult(qk.ok ? cond : qk)));
+        box.appendChild(UA.card(T('refrig.res.evap'), renderResult(evap, null, MAP_EVAP)));
+        box.appendChild(UA.card(T('refrig.res.cond'),
+          qk.ok ? UA.resultTable([{ label: T('refrig.s.qk'), value: qk.value, unit: 'kW', digits: 2 }]) : null,
+          renderResult(qk.ok ? cond : qk, null, MAP_COND)));
         if (!isNum(st.Pelec) && !(last.sel && last.sel.best)) {
           box.appendChild(UA.warnings([T('refrig.res.rating')], 'info'));
         }
         coilOut.appendChild(box);
+        publish();
+      }
+
+      function currentP() {
+        return isNum(st.Pelec) ? st.Pelec : (last.sel && last.sel.best ? last.sel.best.P_kW : NaN);
+      }
+
+      function runHp(hpOut) {
+        hpOut.innerHTML = '';
+        var P = currentP();
+        if (!isNum(P)) { hpOut.appendChild(UA.warnings([T('refrig.res.hpNeedP')], 'info')); }
+        var r = R.heatPump({ Q0: st.Q0, P: P, T0: st.hpT0, Tk: st.hpTk, hours: st.hpHours });
+        last.hp = r.ok ? r : null;
+        hpOut.appendChild(UA.card(T('refrig.res.hp'), renderResult(r, r.ok ? T('refrig.s.qh') : null, MAP_HP)));
+        if (r.ok) {
+          hpOut.appendChild(UA.resultTable([
+            { label: T('refrig.s.copc'), value: r.copC, unit: '', digits: 2 },
+            { label: T('refrig.s.coph'), value: r.copH, unit: '', digits: 2 },
+            { label: T('refrig.s.share'), value: r.shareH * 100, unit: '%', digits: 1 },
+            { label: T('refrig.s.eday'), value: r.eDay, unit: 'kWh/day', digits: 1 }
+          ]));
+        }
+        publish();
       }
 
       function runAudit(auditOut) {
@@ -7342,7 +7712,7 @@ select.input { direction: inherit; }
           shMin: st.shMin, shMax: st.shMax, scMin: st.scMin, scMax: st.scMax
         });
         last.audit = a.ok ? { sh: a.superheat, sc: a.subcooling } : null;
-        auditOut.appendChild(UA.card(T('refrig.res.audit'), renderResult(a)));
+        auditOut.appendChild(UA.card(T('refrig.res.audit'), renderResult(a, null, {})));
       }
 
       function reportBlock(repOut) {
@@ -7352,6 +7722,7 @@ select.input { direction: inherit; }
         if (last.swept && last.swept.ok) lines.push(T('refrig.res.vb') + ': ' + UA.fmt(last.swept.value, 2) + ' m³/h');
         if (last.evap && last.evap.ok) lines.push(T('refrig.res.evap') + ': ' + UA.fmt(last.evap.value, 2) + ' m²');
         if (last.cond) lines.push(T('refrig.res.cond') + ': ' + UA.fmt(last.cond.area, 2) + ' m², Qk ' + UA.fmt(last.cond.qk, 2) + ' kW');
+        if (last.hp) lines.push(T('refrig.res.hp') + ': Qh ' + UA.fmt(last.hp.Qh, 2) + ' kW, COP_h ' + UA.fmt(last.hp.copH, 2));
         if (last.audit) lines.push(T('refrig.res.audit') + ': SH ' + UA.fmt(last.audit.sh, 1) + ' K, SC ' + UA.fmt(last.audit.sc, 1) + ' K');
         repOut.appendChild(UA.card(T('refrig.rep.sum'),
           lines.length ? UA.h('ul', { class: 'plain' }, lines.map(function (l) { return UA.h('li', null, l); }))
@@ -7364,6 +7735,8 @@ select.input { direction: inherit; }
         var selOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
         var coilOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
         var auditOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
+        var hpOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
+        var fromColdMsg = UA.h('div');
         var repOut = UA.h('div', { class: 'stack' });
 
         var exList = UA.getExamples('refrig');
@@ -7391,15 +7764,25 @@ select.input { direction: inherit; }
         }, T('refrig.btn.print'));
 
         var csvBtn = UA.button(T('refrig.btn.csv'), function () {
-          if (!last.sel) runSelection(selOut);
-          UA.download('refrig-selection.csv', csvOf(last.sel ? last.sel.rows : []), 'text/csv');
+          if (!hasResults(last)) { UA.toast(T('refrig.csv.none')); return; }
+          UA.download('refrigeration-results.csv', csvOf(st, last), 'text/csv;charset=utf-8');
         }, 'ghost');
 
-        el.appendChild(UA.h('p', { class: 'muted' }, T('refrig.intro')));
+        el.appendChild(UA.h('div', { class: 'page-head' },
+          UA.h('h1', null, T('refrig.title')),
+          UA.h('p', null, T('refrig.intro'))));
+        var fromColdBtn = UA.button(T('refrig.btn.fromCold'), function () {
+          var lc = UA.storage.get('last.coldroom', null);
+          var q = lc && lc.values ? lc.values.Q0 : null;
+          if (!isNum(q)) { fromColdMsg.textContent = ''; fromColdMsg.appendChild(UA.warnings([T('refrig.fromCold.none')], 'info')); return; }
+          st.Q0 = Math.round(q * 1000) / 1000; save(); build();
+          UA.toast(T('refrig.fromCold.ok', { q: UA.fmt(st.Q0, 2) }));
+        }, 'ghost');
         el.appendChild(UA.card(T('refrig.example'), exSel));
 
         el.appendChild(UA.card(T('refrig.sec.sel'),
           UA.h('div', { class: 'grid-2' }, numField('Q0', 'kW'), numField('maxCover', '%')),
+          UA.h('div', { class: 'row' }, fromColdBtn), fromColdMsg,
           UA.h('div', { class: 'grid-2' }, textField('refrigerant'), textField('voltage')),
           UA.h('p', { class: 'muted' }, T('refrig.s.sample')),
           UA.h('label', { class: 'field', for: 'rf-catalogText' },
@@ -7420,8 +7803,16 @@ select.input { direction: inherit; }
           UA.h('div', { class: 'grid-2' }, numField('coilDTair', 'K'), numField('roomVol', 'm³')),
           UA.h('div', { class: 'grid-2' }, numField('Pelec', 'kW'), numField('condK', 'W/m²K')),
           UA.h('div', { class: 'grid-2' }, numField('condDT', 'K'), numField('condDTair', 'K')),
+          UA.h('div', { class: 'grid-2' }, numField('coilTair', '°C'), numField('condTair', '°C')),
           UA.button(T('refrig.btn.coil'), function () { runCoil(coilOut); }, 'primary'),
           coilOut));
+
+        el.appendChild(UA.card(T('refrig.sec.hp'),
+          UA.h('p', { class: 'muted' }, T('refrig.hp.intro')),
+          UA.h('div', { class: 'grid-2' }, numField('hpT0', '°C'), numField('hpTk', '°C')),
+          UA.h('div', { class: 'grid-2' }, numField('hpHours', 'h/day')),
+          UA.button(T('refrig.btn.hp'), function () { runHp(hpOut); }, 'primary'),
+          hpOut));
 
         el.appendChild(UA.card(T('refrig.sec.audit'),
           UA.h('div', { class: 'grid-2' }, numField('T0', '°C'), numField('Tk', '°C')),
@@ -7464,7 +7855,8 @@ select.input { direction: inherit; }
     { id: 'coldroom', ar: 'غرفة تبريد', en: 'Cold room', basis: 'coldroom' },
     { id: 'hvac', ar: 'تكييف / AHU', en: 'HVAC / AHU', basis: 'hvac' },
     { id: 'electrical', ar: 'كهرباء ومحول', en: 'Electrical and transformer', basis: 'electrical' },
-    { id: 'bms', ar: 'نظام BMS', en: 'BMS', basis: 'bms' }
+    { id: 'bms', ar: 'نظام BMS', en: 'BMS', basis: 'bms' },
+    { id: 'refrig', ar: 'دائرة تبريد / ضاغط', en: 'Refrigeration circuit / compressor', basis: 'refrig' }
   ];
   var PHASES = ['IQ', 'OQ', 'PQ'];
 
@@ -7548,6 +7940,25 @@ select.input { direction: inherit; }
         ['BMS-PQ-01', 'مراجعة سجلات الاستجابة للإنذارات', 'Review of alarm response records'],
         ['BMS-PQ-02', 'مراجعة سجل التدقيق (Audit trail)', 'Audit trail review']
       ]
+    },
+    refrig: {
+      IQ: [
+        ['RF-IQ-01', 'لوحة بيانات الضاغط مقارنة بسجل الاختيار (الموديل، الفريون، الجهد)', 'Compressor nameplate vs selection record (model, refrigerant, voltage)'],
+        ['RF-IQ-02', 'اختبار الضغط والتسريب للدائرة مسجل', 'Circuit pressure and leak test recorded'],
+        ['RF-IQ-03', 'التفريغ (Vacuum) وشحنة الفريون مسجلين', 'Evacuation and refrigerant charge recorded'],
+        ['RF-IQ-04', 'صمام التمدد وأجهزة الحماية (ضغط عالي/منخفض) مركبة', 'Expansion valve and HP/LP safety devices installed'],
+        ['RF-IQ-05', 'عزل خط السحب وصرف المبخر مطابقين للرسومات', 'Suction line insulation and evaporator drain per drawings']
+      ],
+      OQ: [
+        ['RF-OQ-01', 'التسخين والتبريد الزائد عند التشغيل ضمن الأهداف المعتمدة', 'Superheat and subcooling at run within approved targets'],
+        ['RF-OQ-02', 'اختبار مفاتيح الضغط العالي والمنخفض', 'High and low pressure switch challenge'],
+        ['RF-OQ-03', 'تيار الضاغط مقارنة بلوحة البيانات', 'Compressor current vs nameplate'],
+        ['RF-OQ-04', 'دورة الإذابة والتحكم في المراوح', 'Defrost cycle and fan control']
+      ],
+      PQ: [
+        ['RF-PQ-01', 'تشغيل بالحمل التصميمي لفترة متفق عليها مع تسجيل الضغوط والحرارة', 'Operation at design load for the agreed period with pressures and temperatures logged'],
+        ['RF-PQ-02', 'مراجعة سجلات التسريب وإضافة الفريون', 'Review of leak and refrigerant top-up records']
+      ]
     }
   };
 
@@ -7604,12 +8015,29 @@ select.input { direction: inherit; }
     'qual.saved': 'Saved'
   });
 
+  // [stored key in last.<section>.values, label key, unit]. Keys must match what each section stores.
   var BASIS_LABELS = {
-    coldroom: [['Q0', 'Q0', 'kW'], ['Qdesign', 'Design load', 'kW'], ['Qtrans', 'Envelope load', 'kW']],
-    hvac: [['Qtotal', 'Total load', 'kW'], ['Vsup', 'Supply air', 'm3/s']],
-    electrical: [['S_total', 'Demand', 'kVA'], ['transformer', 'Transformer rating', 'kVA']],
-    bms: [['maxDev', 'Max deviation', 'K']]
+    coldroom: [['Q0', 'qual.b.Q0', 'kW'], ['Qdesign', 'qual.b.Qdesign', 'kW'], ['Qtrans', 'qual.b.Qtrans', 'kW']],
+    hvac: [['Qtotal', 'qual.b.Qtotal', 'kW'], ['Vsup', 'qual.b.Vsup', 'm³/s'], ['ACH', 'qual.b.ACH', '1/h']],
+    electrical: [['S_total', 'qual.b.S_total', 'kVA'], ['S_rating', 'qual.b.S_rating', 'kVA']],
+    bms: [['T_final', 'qual.b.T_final', '°C'], ['maxExcursion_K', 'qual.b.maxExc', 'K']],
+    refrig: [['Q0', 'qual.b.Q0', 'kW'], ['P_kW', 'qual.b.P_kW', 'kW'], ['Vb', 'qual.b.Vb', 'm³/h'], ['Qk', 'qual.b.Qk', 'kW']]
   };
+  UA.addStrings('ar', {
+    'qual.b.Q0': 'حمل التبريد Q0', 'qual.b.Qdesign': 'الحمل التصميمي', 'qual.b.Qtrans': 'حمل الغلاف',
+    'qual.b.Qtotal': 'الحمل الكلي', 'qual.b.Vsup': 'هواء الإمداد', 'qual.b.ACH': 'تغيّرات الهواء',
+    'qual.b.S_total': 'القدرة المطلوبة', 'qual.b.S_rating': 'قدرة المحول',
+    'qual.b.T_final': 'الحرارة النهائية بالمحاكاة', 'qual.b.maxExc': 'أقصى تجاوز بعد دخول النطاق',
+    'qual.b.P_kW': 'قدرة الضاغط', 'qual.b.Vb': 'الحجم المسوح', 'qual.b.Qk': 'حرارة المكثف'
+  });
+  UA.addStrings('en', {
+    'qual.b.Q0': 'Refrigeration load Q0', 'qual.b.Qdesign': 'Design load', 'qual.b.Qtrans': 'Envelope load',
+    'qual.b.Qtotal': 'Total load', 'qual.b.Vsup': 'Supply air', 'qual.b.ACH': 'Air changes',
+    'qual.b.S_total': 'Demand', 'qual.b.S_rating': 'Transformer rating',
+    'qual.b.T_final': 'Final simulated temperature', 'qual.b.maxExc': 'Largest excursion after band entry',
+    'qual.b.P_kW': 'Compressor power', 'qual.b.Vb': 'Swept volume', 'qual.b.Qk': 'Condenser heat'
+  });
+  UA.qualBasis = BASIS_LABELS;   // exposed for the key-consistency test
 
   function state() {
     var s = UA.storage.get('qual.state', null);
@@ -7691,7 +8119,7 @@ select.input { direction: inherit; }
         var rows = BASIS_LABELS[sysDef.basis] || [];
         var lines = rows.map(function (b) {
           var v = stored && stored.values ? stored.values[b[0]] : undefined;
-          return UA.resultTable([{ label: b[1], value: typeof v === 'number' ? v : t('qual.basisMissing'), unit: b[2] }]);
+          return UA.resultTable([{ label: t(b[1]), value: typeof v === 'number' ? v : t('qual.basisMissing'), unit: b[2] }]);
         });
         var head = stored ? (stored.when ? UA.h('p', { class: 'note' }, stored.when.slice(0, 16).replace('T', ' ')) : null) : null;
         var openLink = UA.h('a', { href: '#' + sysDef.basis }, UA.lang === 'ar' ? sysDef.ar : sysDef.en);
@@ -7717,12 +8145,15 @@ select.input { direction: inherit; }
       function render() {
         root.innerHTML = '';
         s = state();
+        // Keep the type and phase pickers in step with the stored state (e.g. after loading an example).
+        sysSel.querySelector('select').value = s.type;
+        phaseSel.querySelector('select').value = s.phase;
         renderTable();
         root.appendChild(UA.card(null,
           UA.h('div', { class: 'grid-2' },
-            UA.field({ id: 'q-project', label: t('qual.project'), value: s.project, onChange: function () {}, }),
-            UA.field({ id: 'q-system', label: t('qual.system'), value: s.system, onChange: function () {} }),
-            UA.field({ id: 'q-urs', label: t('qual.urs'), value: s.urs, onChange: function () {} })),
+            UA.field({ id: 'q-project', label: t('qual.project'), value: s.project, text: true, onChange: function () {} }),
+            UA.field({ id: 'q-system', label: t('qual.system'), value: s.system, text: true, onChange: function () {} }),
+            UA.field({ id: 'q-urs', label: t('qual.urs'), value: s.urs, text: true, onChange: function () {} })),
           UA.h('div', { class: 'grid-2' }, sysSel, phaseSel)));
         root.appendChild(basisBlock());
         root.appendChild(UA.card(null, tableBox));
@@ -7754,8 +8185,9 @@ select.input { direction: inherit; }
         id: 'q-example', label: t('examples.load'), value: exList.length ? exList[0].id : '',
         options: exList.map(function (x) { return { value: x.id, label: typeof x.name === 'object' ? x.name[lang] : x.name }; })
       });
+      var exApply;
       var exBar = exList.length ? UA.h('div', { class: 'row' }, exSel,
-        UA.button(t('examples.apply'), function () {
+        exApply = UA.button(t('examples.apply'), function () {
           var id = exSel.querySelector('select').value;
           var ex = exList.filter(function (x) { return x.id === id; })[0];
           if (!ex) return;
@@ -7766,6 +8198,7 @@ select.input { direction: inherit; }
           s = st;
           render();
         })) : null;
+      if (exApply) exApply.setAttribute('data-example-apply', '');
 
       function downloadCsv() {
         var st = state();
@@ -7777,10 +8210,10 @@ select.input { direction: inherit; }
         lines.push([t('qual.urs'), st.urs].map(q).join(','));
         lines.push([t('qual.type'), st.type, t('qual.phase'), st.phase].map(q).join(','));
         lines.push('');
-        lines.push(['ID', 'Test', t('qual.criterion'), t('qual.result'), t('qual.verdict'), t('qual.by'), t('qual.date')].map(q).join(','));
+        lines.push(['ID', t('qual.test'), t('qual.criterion'), t('qual.result'), t('qual.verdict'), t('qual.by'), t('qual.date')].map(q).join(','));
         list.forEach(function (r) {
           var row = st.rows[st.type + '.' + st.phase + '.' + r[0]] || {};
-          lines.push([r[0], r[2], row.criterion, row.result, row.verdict || 'open', row.by, row.date].map(q).join(','));
+          lines.push([r[0], lang === 'ar' ? r[1] : r[2], row.criterion, row.result, row.verdict || 'open', row.by, row.date].map(q).join(','));
         });
         UA.download('protocol-' + st.type + '-' + st.phase + '.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
         UA.toast(t('qual.saved'));
@@ -7820,7 +8253,7 @@ select.input { direction: inherit; }
       var a = UA.h('a', {
         href: '#' + m.id, class: 'nav-link' + (m.id === active ? ' is-active' : ''),
         'aria-current': m.id === active ? 'page' : null
-      }, (m.icon ? m.icon + ' ' : '') + UA.t(m.titleKey));
+      }, (m.icon ? m.icon + ' ' : '') + UA.t(m.navKey || m.titleKey));
       nav.appendChild(a);
     });
   }
@@ -7832,6 +8265,9 @@ select.input { direction: inherit; }
     app.innerHTML = '';
     renderNav();
     document.title = (mod ? UA.t(mod.titleKey) + ' — ' : '') + UA.t('appName');
+    // Static header and footer text follow the language too.
+    var bn = document.querySelector('.brand-name'); if (bn) bn.textContent = UA.t('appName');
+    var fn = document.querySelector('.footer-note'); if (fn) fn.textContent = UA.t('disclaimer');
     if (!mod) { app.appendChild(UA.h('p', null, UA.t('noModules'))); return; }
     try {
       mod.mount(app, { lang: UA.lang, rerender: render });
@@ -7858,24 +8294,67 @@ select.input { direction: inherit; }
     var lines = [];
     var errors = [];
     window.addEventListener('error', function (e) { errors.push(e.message); });
+    function exampleIds(m) { return (UA.getExamples(m.id) || []).map(function (x) { return x.id; }); }
+
+    // One pass per module with its current form, then one pass per worked example.
     UA.modules.forEach(function (m) {
-      var box = UA.h('div');
-      var failed = 0, clicked = 0;
-      try { m.mount(box, { lang: UA.lang, rerender: function () {} }); }
-      catch (e) { lines.push('MOUNT-ERROR ' + m.id + ': ' + e.message); return; }
-      var controls = box.querySelectorAll('button, a[href]');
-      Array.prototype.forEach.call(controls, function (c) {
-        if (c.hasAttribute('data-selftest-skip') || c.disabled) return;
-        errors.length = 0;
-        try { c.click(); clicked++; } catch (e) { failed++; lines.push('CLICK-ERROR ' + m.id + ': ' + e.message); }
-        if (errors.length) { failed++; lines.push('UNCAUGHT ' + m.id + ': ' + errors.join(' | ')); }
+      var runs = [''].concat(exampleIds(m));
+      var failed = 0, clicked = 0, total = 0;
+      runs.forEach(function (exId) {
+        var box = UA.h('div');
+        var rerender = function () { box.innerHTML = ''; m.mount(box, { lang: UA.lang, rerender: rerender }); };
+        try { m.mount(box, { lang: UA.lang, rerender: rerender }); }
+        catch (e) { failed++; lines.push('MOUNT-ERROR ' + m.id + ': ' + e.message); return; }
+        if (exId) {
+          var sel = box.querySelector('select[id$="example"]');
+          if (!sel) { lines.push('NOTE ' + m.id + ' ' + exId + ': no example picker found, example loaded by its own button'); }
+          errors.length = 0;
+          try {
+            if (sel) {
+              sel.value = exId;
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            // sections that apply an example with a button
+            var applyBtn = box.querySelector('[data-example-apply]');
+            if (applyBtn) applyBtn.click();
+          } catch (e) { failed++; lines.push('EXAMPLE-ERROR ' + m.id + ' ' + exId + ': ' + e.message); }
+          if (errors.length) { failed++; lines.push('UNCAUGHT ' + m.id + ' ' + exId + ': ' + errors.join(' | ')); }
+        }
+        // Click every control once, re-reading the live page after each click so controls that appear after a
+        // calculation or a re-render are reached too. Controls are tracked by label, so a re-rendered button is not
+        // clicked twice. data-selftest-skip (print, file pickers, external links) is left out.
+        var seenKeys = {};
+        for (var guard = 0; guard < 400; guard++) {
+          var next = null;
+          var live = box.querySelectorAll('button, a[href]');
+          for (var i = 0; i < live.length; i++) {
+            var key = live[i].tagName + '|' + live[i].textContent.trim() + '|' + (live[i].getAttribute('href') || '') + '|' + (live[i].getAttribute('data-tool') || '');
+            if (!seenKeys[key]) { seenKeys[key] = true; next = live[i]; break; }
+          }
+          if (!next) break;
+          total++;
+          if (next.hasAttribute('data-selftest-skip') || next.disabled) continue;
+          // an example-apply button would reset the example under test
+          if (exId && next.hasAttribute('data-example-apply')) continue;
+          errors.length = 0;
+          try { next.click(); clicked++; } catch (e) { failed++; lines.push('CLICK-ERROR ' + m.id + (exId ? ' ' + exId : '') + ': ' + e.message); }
+          if (errors.length) { failed++; lines.push('UNCAUGHT ' + m.id + (exId ? ' ' + exId : '') + ': ' + errors.join(' | ')); }
+        }
+        var text = box.textContent;
+        var raw = (text.match(/\b(?:home|cad|psychro|coldroom|refrig|hvac|electrical|bms|qual|takeoff)\.[a-z][\w.]*[a-zA-Z]\b/g) || [])
+          .filter(function (k) { return !/\.(js|json|csv|html|pdf|svg)$/.test(k); });
+        if (raw.length) { failed++; lines.push('RAW-KEY ' + m.id + (exId ? ' ' + exId : '') + ': ' + raw.slice(0, 5).join(', ')); }
+        if (/\bNaN\b|\bundefined\b|Infinity/.test(text)) { failed++; lines.push('BAD-VALUE ' + m.id + (exId ? ' ' + exId : '') + ': NaN/undefined/Infinity shown'); }
       });
-      lines.push((failed ? 'FAIL ' : 'OK   ') + m.id + ' controls=' + controls.length + ' clicked=' + clicked + ' failures=' + failed);
+      lines.push((failed ? 'FAIL ' : 'OK   ') + m.id + ' runs=' + runs.length + ' controls=' + total + ' clicked=' + clicked + ' failures=' + failed);
     });
-    report.textContent = 'SELFTEST ' + (lines.some(function (l) { return /^(FAIL|MOUNT|CLICK|UNCAUGHT)/.test(l); }) ? 'FAILED' : 'PASSED') + '\n' + lines.join('\n');
+    report.textContent = 'SELFTEST ' + (lines.some(function (l) { return /^(FAIL|MOUNT|CLICK|UNCAUGHT|RAW-KEY|BAD-VALUE|EXAMPLE)/.test(l); }) ? 'FAILED' : 'PASSED') + '\n' + lines.join('\n');
   }
 
   function init() {
+    // ?lang=en or ?lang=ar picks the language from the link (and remembers it).
+    var lm = /[?&]lang=(en|ar)\b/.exec(location.search);
+    if (lm) { UA.lang = lm[1]; UA.storage.set('lang', lm[1]); }
     document.documentElement.lang = UA.lang;
     document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     bindLangToggle();

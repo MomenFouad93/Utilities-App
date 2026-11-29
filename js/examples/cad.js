@@ -86,12 +86,12 @@
 
   UA.registerExample('cad', {
     id: 'G',
-    name: 'G: cold room 10 m x 8 m, walls 200 mm, 1:50, A3 landscape',
+    name: { ar: 'G: غرفة تبريد 10 × 8 م، جدران 200 مم، 1:50، A3 أفقي', en: 'G: cold room 10 m x 8 m, walls 200 mm, 1:50, A3 landscape' },
     data: exampleG
   });
   UA.registerExample('cad', {
     id: 'L',
-    name: 'L: landscape site plot 80 m x 50 m, road, lawns, trees, 1:500, A3 landscape',
+    name: { ar: 'L: موقع لاندسكيب 80 × 50 م، طريق ونجيل وأشجار، 1:500، A3 أفقي', en: 'L: landscape site plot 80 m x 50 m, road, lawns, trees, 1:500, A3 landscape' },
     data: exampleL
   });
 })();

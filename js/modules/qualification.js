@@ -9,7 +9,8 @@
     { id: 'coldroom', ar: 'غرفة تبريد', en: 'Cold room', basis: 'coldroom' },
     { id: 'hvac', ar: 'تكييف / AHU', en: 'HVAC / AHU', basis: 'hvac' },
     { id: 'electrical', ar: 'كهرباء ومحول', en: 'Electrical and transformer', basis: 'electrical' },
-    { id: 'bms', ar: 'نظام BMS', en: 'BMS', basis: 'bms' }
+    { id: 'bms', ar: 'نظام BMS', en: 'BMS', basis: 'bms' },
+    { id: 'refrig', ar: 'دائرة تبريد / ضاغط', en: 'Refrigeration circuit / compressor', basis: 'refrig' }
   ];
   var PHASES = ['IQ', 'OQ', 'PQ'];
 
@@ -93,6 +94,25 @@
         ['BMS-PQ-01', 'مراجعة سجلات الاستجابة للإنذارات', 'Review of alarm response records'],
         ['BMS-PQ-02', 'مراجعة سجل التدقيق (Audit trail)', 'Audit trail review']
       ]
+    },
+    refrig: {
+      IQ: [
+        ['RF-IQ-01', 'لوحة بيانات الضاغط مقارنة بسجل الاختيار (الموديل، الفريون، الجهد)', 'Compressor nameplate vs selection record (model, refrigerant, voltage)'],
+        ['RF-IQ-02', 'اختبار الضغط والتسريب للدائرة مسجل', 'Circuit pressure and leak test recorded'],
+        ['RF-IQ-03', 'التفريغ (Vacuum) وشحنة الفريون مسجلين', 'Evacuation and refrigerant charge recorded'],
+        ['RF-IQ-04', 'صمام التمدد وأجهزة الحماية (ضغط عالي/منخفض) مركبة', 'Expansion valve and HP/LP safety devices installed'],
+        ['RF-IQ-05', 'عزل خط السحب وصرف المبخر مطابقين للرسومات', 'Suction line insulation and evaporator drain per drawings']
+      ],
+      OQ: [
+        ['RF-OQ-01', 'التسخين والتبريد الزائد عند التشغيل ضمن الأهداف المعتمدة', 'Superheat and subcooling at run within approved targets'],
+        ['RF-OQ-02', 'اختبار مفاتيح الضغط العالي والمنخفض', 'High and low pressure switch challenge'],
+        ['RF-OQ-03', 'تيار الضاغط مقارنة بلوحة البيانات', 'Compressor current vs nameplate'],
+        ['RF-OQ-04', 'دورة الإذابة والتحكم في المراوح', 'Defrost cycle and fan control']
+      ],
+      PQ: [
+        ['RF-PQ-01', 'تشغيل بالحمل التصميمي لفترة متفق عليها مع تسجيل الضغوط والحرارة', 'Operation at design load for the agreed period with pressures and temperatures logged'],
+        ['RF-PQ-02', 'مراجعة سجلات التسريب وإضافة الفريون', 'Review of leak and refrigerant top-up records']
+      ]
     }
   };
 
@@ -149,12 +169,29 @@
     'qual.saved': 'Saved'
   });
 
+  // [stored key in last.<section>.values, label key, unit]. Keys must match what each section stores.
   var BASIS_LABELS = {
-    coldroom: [['Q0', 'Q0', 'kW'], ['Qdesign', 'Design load', 'kW'], ['Qtrans', 'Envelope load', 'kW']],
-    hvac: [['Qtotal', 'Total load', 'kW'], ['Vsup', 'Supply air', 'm3/s']],
-    electrical: [['S_total', 'Demand', 'kVA'], ['transformer', 'Transformer rating', 'kVA']],
-    bms: [['maxDev', 'Max deviation', 'K']]
+    coldroom: [['Q0', 'qual.b.Q0', 'kW'], ['Qdesign', 'qual.b.Qdesign', 'kW'], ['Qtrans', 'qual.b.Qtrans', 'kW']],
+    hvac: [['Qtotal', 'qual.b.Qtotal', 'kW'], ['Vsup', 'qual.b.Vsup', 'm³/s'], ['ACH', 'qual.b.ACH', '1/h']],
+    electrical: [['S_total', 'qual.b.S_total', 'kVA'], ['S_rating', 'qual.b.S_rating', 'kVA']],
+    bms: [['T_final', 'qual.b.T_final', '°C'], ['maxExcursion_K', 'qual.b.maxExc', 'K']],
+    refrig: [['Q0', 'qual.b.Q0', 'kW'], ['P_kW', 'qual.b.P_kW', 'kW'], ['Vb', 'qual.b.Vb', 'm³/h'], ['Qk', 'qual.b.Qk', 'kW']]
   };
+  UA.addStrings('ar', {
+    'qual.b.Q0': 'حمل التبريد Q0', 'qual.b.Qdesign': 'الحمل التصميمي', 'qual.b.Qtrans': 'حمل الغلاف',
+    'qual.b.Qtotal': 'الحمل الكلي', 'qual.b.Vsup': 'هواء الإمداد', 'qual.b.ACH': 'تغيّرات الهواء',
+    'qual.b.S_total': 'القدرة المطلوبة', 'qual.b.S_rating': 'قدرة المحول',
+    'qual.b.T_final': 'الحرارة النهائية بالمحاكاة', 'qual.b.maxExc': 'أقصى تجاوز بعد دخول النطاق',
+    'qual.b.P_kW': 'قدرة الضاغط', 'qual.b.Vb': 'الحجم المسوح', 'qual.b.Qk': 'حرارة المكثف'
+  });
+  UA.addStrings('en', {
+    'qual.b.Q0': 'Refrigeration load Q0', 'qual.b.Qdesign': 'Design load', 'qual.b.Qtrans': 'Envelope load',
+    'qual.b.Qtotal': 'Total load', 'qual.b.Vsup': 'Supply air', 'qual.b.ACH': 'Air changes',
+    'qual.b.S_total': 'Demand', 'qual.b.S_rating': 'Transformer rating',
+    'qual.b.T_final': 'Final simulated temperature', 'qual.b.maxExc': 'Largest excursion after band entry',
+    'qual.b.P_kW': 'Compressor power', 'qual.b.Vb': 'Swept volume', 'qual.b.Qk': 'Condenser heat'
+  });
+  UA.qualBasis = BASIS_LABELS;   // exposed for the key-consistency test
 
   function state() {
     var s = UA.storage.get('qual.state', null);
@@ -236,7 +273,7 @@
         var rows = BASIS_LABELS[sysDef.basis] || [];
         var lines = rows.map(function (b) {
           var v = stored && stored.values ? stored.values[b[0]] : undefined;
-          return UA.resultTable([{ label: b[1], value: typeof v === 'number' ? v : t('qual.basisMissing'), unit: b[2] }]);
+          return UA.resultTable([{ label: t(b[1]), value: typeof v === 'number' ? v : t('qual.basisMissing'), unit: b[2] }]);
         });
         var head = stored ? (stored.when ? UA.h('p', { class: 'note' }, stored.when.slice(0, 16).replace('T', ' ')) : null) : null;
         var openLink = UA.h('a', { href: '#' + sysDef.basis }, UA.lang === 'ar' ? sysDef.ar : sysDef.en);
@@ -262,12 +299,15 @@
       function render() {
         root.innerHTML = '';
         s = state();
+        // Keep the type and phase pickers in step with the stored state (e.g. after loading an example).
+        sysSel.querySelector('select').value = s.type;
+        phaseSel.querySelector('select').value = s.phase;
         renderTable();
         root.appendChild(UA.card(null,
           UA.h('div', { class: 'grid-2' },
-            UA.field({ id: 'q-project', label: t('qual.project'), value: s.project, onChange: function () {}, }),
-            UA.field({ id: 'q-system', label: t('qual.system'), value: s.system, onChange: function () {} }),
-            UA.field({ id: 'q-urs', label: t('qual.urs'), value: s.urs, onChange: function () {} })),
+            UA.field({ id: 'q-project', label: t('qual.project'), value: s.project, text: true, onChange: function () {} }),
+            UA.field({ id: 'q-system', label: t('qual.system'), value: s.system, text: true, onChange: function () {} }),
+            UA.field({ id: 'q-urs', label: t('qual.urs'), value: s.urs, text: true, onChange: function () {} })),
           UA.h('div', { class: 'grid-2' }, sysSel, phaseSel)));
         root.appendChild(basisBlock());
         root.appendChild(UA.card(null, tableBox));
@@ -299,8 +339,9 @@
         id: 'q-example', label: t('examples.load'), value: exList.length ? exList[0].id : '',
         options: exList.map(function (x) { return { value: x.id, label: typeof x.name === 'object' ? x.name[lang] : x.name }; })
       });
+      var exApply;
       var exBar = exList.length ? UA.h('div', { class: 'row' }, exSel,
-        UA.button(t('examples.apply'), function () {
+        exApply = UA.button(t('examples.apply'), function () {
           var id = exSel.querySelector('select').value;
           var ex = exList.filter(function (x) { return x.id === id; })[0];
           if (!ex) return;
@@ -311,6 +352,7 @@
           s = st;
           render();
         })) : null;
+      if (exApply) exApply.setAttribute('data-example-apply', '');
 
       function downloadCsv() {
         var st = state();
@@ -322,10 +364,10 @@
         lines.push([t('qual.urs'), st.urs].map(q).join(','));
         lines.push([t('qual.type'), st.type, t('qual.phase'), st.phase].map(q).join(','));
         lines.push('');
-        lines.push(['ID', 'Test', t('qual.criterion'), t('qual.result'), t('qual.verdict'), t('qual.by'), t('qual.date')].map(q).join(','));
+        lines.push(['ID', t('qual.test'), t('qual.criterion'), t('qual.result'), t('qual.verdict'), t('qual.by'), t('qual.date')].map(q).join(','));
         list.forEach(function (r) {
           var row = st.rows[st.type + '.' + st.phase + '.' + r[0]] || {};
-          lines.push([r[0], r[2], row.criterion, row.result, row.verdict || 'open', row.by, row.date].map(q).join(','));
+          lines.push([r[0], lang === 'ar' ? r[1] : r[2], row.criterion, row.result, row.verdict || 'open', row.by, row.date].map(q).join(','));
         });
         UA.download('protocol-' + st.type + '-' + st.phase + '.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
         UA.toast(t('qual.saved'));

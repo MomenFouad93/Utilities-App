@@ -39,15 +39,26 @@
     }
   });
 
-  // R3: evaporator and condenser for a 10 kW load.
-  // Evaporator A = 10000 / (20 · 8) = 62.5 m2. Air flow = 36000 / (1.2 · 1.006 · 5) = 5964 m3/h.
-  // Condenser Qk = 10 + 3.5 = 13.5 kW. Area = 13500 / (25 · 12) = 45 m2.
+  // R3: evaporator and condenser for a 10 kW load, coil air at 0 °C and 35 °C.
+  // Evaporator A = 10000 / (20 · 8) = 62.5 m2. ρ(0 °C, dry) = 1.2923, air flow = 36000 / (1.2923 · 1.006 · 5) = 5538 m3/h.
+  // Condenser Qk = 10 + 3.5 = 13.5 kW. Area = 13500 / (25 · 12) = 45 m2. ρ(35 °C) = 1.1455, air flow = 7029 m3/h.
+  // K values 20 and 25 W/m2K are illustrative; take K from the coil manufacturer.
   UA.registerExample('refrig', {
     id: 'R3',
     name: { ar: 'مبخر ومكثف لحمل 10 kW', en: 'Evaporator and condenser for 10 kW' },
     data: {
       Q0: 10, coilK: 20, coilDT: 8, coilDTair: 5, roomVol: 300,
-      Pelec: 3.5, condK: 25, condDT: 12, condDTair: 6
+      Pelec: 3.5, condK: 25, condDT: 12, condDTair: 6, coilTair: 0, condTair: 35
+    }
+  });
+
+  // R4: heat pump check on the R3 circuit. Q0 = 10 kW, P = 3.5 kW, T0 = −10 °C, Tk = 40 °C, 16 h/day.
+  // Qh = 13.5 kW. COP_c = 2.86, COP_h = 3.86. Carnot COP_h = 313.15 / 50 = 6.26, share 61.6 %. E = 56 kWh/day.
+  UA.registerExample('refrig', {
+    id: 'R4',
+    name: { ar: 'مضخة حرارية: COP وحد كارنو', en: 'Heat pump: COP and Carnot limit' },
+    data: {
+      Q0: 10, Pelec: 3.5, hpT0: -10, hpTk: 40, hpHours: 16
     }
   });
 })();

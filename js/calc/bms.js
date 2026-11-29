@@ -32,9 +32,10 @@
 
   function check(p) {
     var e = [];
-    function pos(s) { if (!isNum(p[s]) || p[s] <= 0) e.push(err('bms.err.pos', { sym: s })); }
-    function nonneg(s) { if (!isNum(p[s]) || p[s] < 0) e.push(err('bms.err.nonneg', { sym: s })); }
-    function pct(s) { if (!isNum(p[s]) || p[s] < 0 || p[s] > 100) e.push(err('bms.err.pct', { sym: s })); }
+    // Not a number (blank, letters, "1,000") gets bms.err.num; a number out of range gets the range message.
+    function pos(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] <= 0) e.push(err('bms.err.pos', { sym: s })); }
+    function nonneg(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] < 0) e.push(err('bms.err.nonneg', { sym: s })); }
+    function pct(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); else if (p[s] < 0 || p[s] > 100) e.push(err('bms.err.pct', { sym: s })); }
     function num(s) { if (!isNum(p[s])) e.push(err('bms.err.num', { sym: s })); }
     ['V', 'C_th', 'P', 'dt', 'duration'].forEach(pos);
     ['UA', 'Q_cool_max', 'Q_heat_max', 'Kp_c', 'Ki_c', 'Kp_h', 'Ki_h', 'band_T', 't_alarm',
@@ -69,6 +70,13 @@
     var Tspc = p.T_sp_c, Tsph = p.T_sp_h, bandT = p.band_T, bandRH = p.band_RH, RHsp = p.RH_sp;
     var Qcmax = p.Q_cool_max, Qhmax = p.Q_heat_max;
 
+    // Stability limit, known before the run, so a diverging run can say why (SPEC 5 v1.1).
+    var dtLimitPre = (Math.max(p.Kp_c, p.Kp_h) + p.UA) > 0 ? 2 * p.C_th / (Math.max(p.Kp_c, p.Kp_h) + p.UA) : Infinity;
+    function psyFail() {
+      if (dt >= dtLimitPre) return { ok: false, errors: [err('bms.err.dtUnstable', { dt: dt, limit: dtLimitPre.toFixed(1) })] };
+      return { ok: false, errors: [err('bms.err.psy')] };
+    }
+
     var W_out = ps.wFromRH(T_out, p.RH_out, P);
     var T = p.T_init;
     var W = ps.wFromRH(T, p.RH_init, P);
@@ -93,7 +101,7 @@
     for (var i = 0; i <= N; i++) {
       rho = ps.density(T, W, P);
       RH = ps.rhFromW(T, W, P);
-      if (!isNum(rho) || !isNum(RH)) return { ok: false, errors: [err('bms.err.psy')] };
+      if (!isNum(rho) || !isNum(RH)) return psyFail();
 
       var Mair = rho * V;                 // M_air = ρ·V
       var mvent = rho * p.Vdot_vent;      // ṁ_vent = ρ·V̇_vent

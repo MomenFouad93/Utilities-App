@@ -113,16 +113,47 @@ test('cross-reference by swept volume within tolerance, nearest first', () => {
 test('panel take-off: 10 x 10 x 3 m room, 1.15 m panels, 1.2 x 2.1 m door', () => {
   const r = T.panels({ L: 10, W: 10, H: 3, pw: 1.15, doorW: 1.2, doorH: 2.1 });
   assert.equal(r.ok, true);
-  assert.equal(r.counts.walls, 35);   // ceil(40 / 1.15)
+  assert.equal(r.counts.walls, 36);   // 4 walls × ceil(10 / 1.15) = 4 × 9
   assert.equal(r.counts.ceiling, 9);  // ceil(10 / 1.15)
   assert.equal(r.counts.floor, 9);
   close(r.uProfile, 38.8, 1e-9);      // 40 − 1.2
   close(r.junction, 40, 1e-9);
   close(r.doorArea, 2.52, 1e-9);
-  close(r.value, 35 * 1.15 * 3 + 9 * 1.15 * 10 + 9 * 1.15 * 10, 1e-9);
+  close(r.value, 36 * 1.15 * 3 + 9 * 1.15 * 10 + 9 * 1.15 * 10, 1e-9);
 });
 
 test('panel take-off rejects a door wider than the perimeter', () => {
   const r = T.panels({ L: 2, W: 2, H: 3, pw: 1.15, doorW: 9, doorH: 2.1 });
   assert.equal(r.ok, false);
+});
+
+test('coil uses an entered air density and states the default otherwise', () => {
+  const d = R.coil({ Q: 10, K: 20, dT: 8, dTair: 5, vol: null, rho: 1.39 });
+  close(d.airflow, 36000 / (1.39 * 1.006 * 5), 1e-6);
+  assert.ok(!d.warnings.some(w => w.key === 'refrig.warn.rhoDefault'));
+  const n = R.coil({ Q: 10, K: 20, dT: 8, dTair: 5, vol: null });
+  assert.ok(n.warnings.some(w => w.key === 'refrig.warn.rhoDefault'));
+});
+
+test('heat pump: Qh, COP and share of Carnot (R4 hand values)', () => {
+  const r = R.heatPump({ Q0: 10, P: 3.5, T0: -10, Tk: 40, hours: 16 });
+  assert.equal(r.ok, true);
+  close(r.Qh, 13.5, 1e-9);
+  close(r.copC, 10 / 3.5, 1e-9);
+  close(r.copH, 13.5 / 3.5, 1e-9);
+  close(r.carnotH, 313.15 / 50, 1e-9);
+  close(r.shareH, (13.5 / 3.5) / (313.15 / 50), 1e-9);
+  close(r.eDay, 56, 1e-9);
+});
+
+test('heat pump rejects Tk <= T0 and flags a COP above Carnot', () => {
+  assert.equal(R.heatPump({ Q0: 10, P: 3.5, T0: 40, Tk: 40 }).ok, false);
+  const r = R.heatPump({ Q0: 30, P: 1, T0: -10, Tk: 40 });
+  assert.ok(r.warnings.some(w => w.key === 'refrig.warn.aboveCarnot'));
+});
+
+test('catalog filters ignore case and extra spaces', () => {
+  const cat = R.parseCatalog(CAT).rows;
+  const r = R.select(cat, { Q0: 8, refrigerant: 'r404a', voltage: '400V  3ph 50hz' });
+  assert.equal(r.rows.length, 3);
 });

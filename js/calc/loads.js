@@ -219,23 +219,25 @@
     var Q0 = qDesign * 24 / v.tRun;
     var pElec = v.copEst === null ? null : Q0 / v.copEst;
 
-    // joint / door-frame surface temperature proxy vs room frost (or dew) point
-    var tSurf = v.tRoom + U * (v.tOut - v.tRoom) / v.hIn;
-    var tRoomFrost = psy.dewPoint(v.tRoom, wIn);
+    // Warm-side condensation: outside panel face vs outdoor dew point (SPEC 2.6 v1.2).
+    // The inside face is always warmer than the room air, so the check belongs on the warm side.
+    var tSurf = v.tOut - U * (v.tOut - v.tRoom) / v.hOut;
+    var tOutDew = psy.dewPoint(v.tOut, wOut);
 
     var warnings = [];
     if (v.tRun < 12 || v.tRun > 20) warnings.push({ key: 'coldroom.warn.runtime', vars: { tRun: v.tRun } });
     var shareTrans = qSub > 0 ? qTrans / qSub : 0;
     if (shareTrans > 0.6) warnings.push({ key: 'coldroom.warn.envelope', vars: { share: round1000(shareTrans) } });
-    if (qProd === 0) warnings.push({ key: 'coldroom.warn.noProduct', vars: {} });
+    if (qProd === 0 && !productColder) warnings.push({ key: 'coldroom.warn.noProduct', vars: {} });
+    if (v.tRoom >= v.tOut) warnings.push({ key: 'coldroom.warn.roomWarmer', vars: { tRoom: v.tRoom, tOut: v.tOut } });
     if (productColder) warnings.push({ key: 'coldroom.warn.productColder', vars: {} });
     if (v.eDefrost === 0) warnings.push({ key: 'coldroom.warn.noDefrost', vars: {} });
     warnings.push({ key: 'coldroom.warn.siteDesign', vars: {} });
     warnings.push({ key: 'coldroom.warn.infiltration', vars: {} });
     warnings.push({ key: 'coldroom.warn.panel', vars: {} });
     if (v.tRoom < 0) warnings.push({ key: 'coldroom.warn.frost', vars: {} });
-    if (isFinite(tRoomFrost) && tSurf < tRoomFrost) {
-      warnings.push({ key: 'coldroom.warn.joint', vars: { ts: round3(tSurf), tf: round3(tRoomFrost) } });
+    if (isFinite(tOutDew) && tSurf < tOutDew) {
+      warnings.push({ key: 'coldroom.warn.joint', vars: { ts: round3(tSurf), tf: round3(tOutDew) } });
     }
     if (v.uDoor === null || v.uFloor === null) warnings.push({ key: 'coldroom.warn.uPlaceholder', vars: { u: round3(U) } });
     if (v.copEst === null) warnings.push({ key: 'coldroom.warn.copMissing', vars: {} });
@@ -296,8 +298,8 @@
       pElec: pElec,
       vDot: vDot,
       rhoIn: rhoIn,
-      tSurface: tSurf,
-      tRoomFrost: tRoomFrost
+      tSurface: tSurf,      // outside panel face, °C
+      tOutDew: tOutDew      // outdoor dew point, °C
     };
   }
 

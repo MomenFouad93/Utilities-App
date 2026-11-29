@@ -14,12 +14,14 @@
 
   /* ---------- module registry ---------- */
   UA.modules = [];
+  // order 0 is valid (Home), so only a missing order sorts last.
+  function orderOf(m) { return typeof m.order === 'number' && isFinite(m.order) ? m.order : 99; }
   UA.registerModule = function (m) {
     if (!m || !m.id || typeof m.mount !== 'function') {
       throw new Error('registerModule: id and mount() are required');
     }
     UA.modules = UA.modules.filter(function (x) { return x.id !== m.id; }).concat([m]);
-    UA.modules.sort(function (a, b) { return (a.order || 99) - (b.order || 99); });
+    UA.modules.sort(function (a, b) { return orderOf(a) - orderOf(b); });
   };
 
   /* ---------- storage (localStorage, safe on file:// and in private mode) ---------- */
@@ -43,6 +45,7 @@
   UA.addStrings = function (lang, obj) {
     Object.keys(obj).forEach(function (k) { dict[lang][k] = obj[k]; });
   };
+  UA._dictKeys = function (lang) { return Object.keys(dict[lang] || {}); };   // used by the parity test
   UA.t = function (key, vars) {
     var s = dict[UA.lang][key];
     if (s === undefined) s = dict.en[key];
@@ -79,10 +82,16 @@
     return Number(s);
   };
   // Engineering display: Latin digits, fixed decimals, dash for missing values.
+  // No thousands separator, so a displayed result can be typed or pasted back into a field (UA.num rejects "1,000").
   UA.fmt = function (n, digits) {
     if (typeof n !== 'number' || !isFinite(n)) return '—';
     var d = digits === undefined ? 2 : digits;
-    return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false });
+  };
+  // One unit notation on screen: m2 -> m², m3 -> m³, degC -> °C, kg/m3 -> kg/m³.
+  UA.unit = function (u) {
+    if (!u) return '';
+    return String(u).replace(/degC/g, '°C').replace(/m2(?![\d²])/g, 'm²').replace(/m3(?![\d³])/g, 'm³');
   };
 
   /* ---------- DOM helper ---------- */
@@ -120,17 +129,18 @@
   UA.field = function (opts) {
     var id = opts.id || ('f' + Math.random().toString(36).slice(2, 8));
     var input = UA.h('input', {
-      id: id, type: 'text', inputmode: 'decimal', class: 'input',
+      // opts.text: free text (names, tags), so phones show a text keyboard, not a numeric pad.
+      id: id, type: 'text', inputmode: opts.text ? 'text' : 'decimal', class: 'input',
       value: opts.value === undefined || opts.value === null ? '' : String(opts.value),
       'data-min': opts.min, 'data-max': opts.max,
       oninput: function (e) {
-        var n = UA.num(e.target.value);
+        var n = opts.text ? NaN : UA.num(e.target.value);
         if (opts.onChange) opts.onChange(n, e.target.value);
       }
     });
     return UA.h('label', { class: 'field', for: id },
       UA.h('span', { class: 'field-label' }, opts.label),
-      UA.h('span', { class: 'field-row' }, input, opts.unit ? UA.h('span', { class: 'unit' }, opts.unit) : null),
+      UA.h('span', { class: 'field-row' }, input, opts.unit ? UA.h('span', { class: 'unit' }, UA.unit(opts.unit)) : null),
       opts.help ? UA.h('span', { class: 'field-help' }, opts.help) : null
     );
   };
@@ -142,7 +152,9 @@
       id: id, class: 'input',
       onchange: function (e) { if (opts.onChange) opts.onChange(e.target.value); }
     }, opts.options.map(function (o) {
-      return UA.h('option', { value: o.value, selected: String(o.value) === String(opts.value) }, o.label);
+      // A label that starts with a number ("100 mm") is isolated left-to-right so RTL does not flip it.
+      var lbl = /^[\d.+\-−]/.test(String(o.label)) ? '\u2066' + o.label + '\u2069' : o.label;
+      return UA.h('option', { value: o.value, selected: String(o.value) === String(opts.value) }, lbl);
     }));
     return UA.h('label', { class: 'field', for: id },
       UA.h('span', { class: 'field-label' }, opts.label), sel,
@@ -168,7 +180,7 @@
         return UA.h('tr', null,
           UA.h('th', { scope: 'row' }, r.label),
           UA.h('td', { class: 'mono' }, val),
-          UA.h('td', { class: 'unit' }, r.unit || ''),
+          UA.h('td', { class: 'unit' }, UA.unit(r.unit)),
           UA.h('td', { class: 'note' }, r.note || ''));
       })));
   };
@@ -180,7 +192,7 @@
       return UA.h('li', null,
         UA.h('div', { class: 'step-label' }, s.label),
         s.formula ? UA.h('code', { class: 'formula' }, s.formula) : null,
-        val !== '' ? UA.h('span', { class: 'mono step-value' }, val + (s.unit ? ' ' + s.unit : '')) : null);
+        val !== '' ? UA.h('span', { class: 'mono step-value' }, val + (s.unit ? ' ' + UA.unit(s.unit) : '')) : null);
     }));
   };
 

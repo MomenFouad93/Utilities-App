@@ -1,6 +1,6 @@
 # Engineering spec: calculation basis
 
-Version 1.1. Changes from v1.0 are the consultant's Phase 1 corrections (docs/consultant-review.md), applied by the lead. Items marked [v1.1] changed.
+Version 1.3. v1.1: consultant Phase 1 corrections (docs/consultant-review.md). v1.2: refrigeration section, panel take-off, negative-room notes (docs/reference-review.md). v1.3: requirements-review fixes (docs/requirements-review.md): warm-side condensation check, per-wall panel count, coil air density, heat pump and COP. Items are marked with the version that changed them.
 
 Owner: lead engineer (Claude). Purpose: the single source of formulas, default
 values and example inputs. Implementation agents follow this file. The consultant
@@ -40,7 +40,7 @@ Humidity ratio from RH (%):
   p_w = RH/100 · p_ws ;  W = 0.621945 · p_w / (P − p_w)      P default 101325 Pa.
 
 Humidity ratio from dew point Td: same equation with p_w = p_ws(Td).
-Dew point from W: invert p_w = W·P/(0.621945 + W) and solve p_ws(Td) = p_w numerically (bisection, 0 to 60 °C; if p_w < p_ws(-60 °C) return NaN).
+Dew point from W: invert p_w = W·P/(0.621945 + W) and solve p_ws(Td) = p_w numerically (bisection over −60 to +60 °C, see the v1.1 line below; if p_w < p_ws(−60 °C) return NaN).
 
 Enthalpy (kJ/kg dry air):  h = 1.006·T + W·(2501 + 1.86·T)
 
@@ -125,7 +125,10 @@ Warnings to raise:
 - [v1.1] E_def = 0: "no defrost load entered; a cold room with evaporator defrost has one".
 - [v1.1] T_out: "use the site design dry-bulb from local climate data" (the value is an input, not a design default).
 - [v1.1] Infiltration: "N_day is an estimate that depends on door-opening frequency and time open".
-- [v1.1] Panel joints, door frames and corners can be colder than the panel face. Estimate the joint surface temperature (T_room + U·(T_out − T_room)/h_in, for a bridge-free face) and warn if it is below the room frost point.
+- [v1.2, replaces the v1.1 check] Warm-side condensation. Outside face temperature T_face = T_out − U·(T_out − T_room)/h_out
+  (bridge-free face). Warn when T_face is below the outdoor dew point from T_out and RH_out. Joints, door frames and corners
+  run colder than the face and are not calculated. (The v1.1 check compared the inside face with the room frost point; the
+  inside face is always warmer than the room air, so it could never fire.)
 - [v1.1] Panel facings and joint bridging are not included, so the load is underestimated. State this in the results.
 
 ### 2.7 Example A, cold room (use these exact inputs in tests)
@@ -140,6 +143,22 @@ E_def=0, SF=0.10, t_run=16, U_floor=0.2219 (placeholder = U_panel), door 2.1 × 
 Panel U check: U_panel = 1/(1/8.7 + 0.100/0.023 + 1/23) = 0.2219 W/m²K.
 
 Example A values in this file are examples for testing. They are NOT validated design data.
+
+### 2.8 Panel take-off (`UA.calc.takeoff.panels`) [v1.2]
+
+Panel width pw is an input, because the supplier sets it. Walls run full room height (one panel per column).
+Ceiling and floor run the full length L, stacked across the width W. n_w = 2·⌈L / pw⌉ + 2·⌈W / pw⌉ (each wall on its own, panels do not wrap corners), n_c = n_f = ⌈W / pw⌉.
+Gross areas are shown and door openings are not deducted from the count. U-profile (floor track) = 2(L+W) − door width.
+Junction (wall to ceiling) = 2(L+W). The result carries the assumptions as text.
+
+Example H: 10 × 10 × 3 m room, pw = 1.15 m, door 1.2 × 2.1 m. Walls 36, ceiling 9, floor 9.
+U-profile 38.8 m. Junction 40 m. Door area 2.52 m².
+
+### 2.9 Negative rooms (T_room < 0 °C)
+
+Notes for the engineer, not computed values: check door-frame and edge heaters; check floor insulation or
+heating against frost heave; if the product freezes in the room (T_fp above T_room), check that latent heat and
+below-freezing cp are entered; check that defrost load is in the load. [v1.3] Warn when T_room ≥ T_out (not a cold room).
 
 ---
 
@@ -301,8 +320,7 @@ Inputs the engineer supplies. The app ships none of them as manufacturer data:
   tables for the chosen refrigerant and evaporating temperature.
 - A catalog, imported as CSV: brand, model, type, refrigerant, voltage, Q_kW, P_kW, A, Vb_m3h.
   The only built-in rows are labelled SAMPLE (fictional models, sample values).
-- Coil K values and temperature differences. Air is taken at ρ = 1.2 kg/m³ and cp = 1.006 kJ/(kg·K).
-  The page states both values.
+- Coil K values and temperature differences. Air cp = 1.006 kJ/(kg·K); ρ from the coil air temperature (6.10). The page states both values.
 
 ### 6.1 Swept volume
 ṁ = Q0 / q. V̇_theor = ṁ · v_s. Vb = V̇_theor / η_v × 3600 (m³/h).
@@ -334,22 +352,17 @@ Expansion valve and accessory selection (brand data). PU foam yield per panel (m
 ### 6.8 Examples
 R1: compressor selection from the sample catalog, Q0 = 8 kW, R404A, 400 V 3Ph. Best fit SA-10 (112.5 %, 3.0 kW).
 R2: field audit, SH = 8 K and SC = 4 K against targets of 5–15 K and 3–8 K.
-R3: evaporator 62.5 m² and air 5964 m³/h for 10 kW. Condenser Qk = 13.5 kW, area 45 m².
+R3: evaporator 62.5 m² and air 5538 m³/h (dry air at 0 °C, ρ = 1.2923) for 10 kW. Condenser Qk = 13.5 kW, area 45 m², air 7029 m³/h at 35 °C.
+R4: heat pump on the same circuit, T0 = −10 °C, Tk = 40 °C, 16 h/day. Qh = 13.5 kW, COP_h = 3.86, Carnot 6.26, share 61.6 %, 56 kWh/day.
 
-## 2.8 Panel take-off (`UA.calc.takeoff.panels`) [v1.2]
+### 6.9 Heat pump and COP check [v1.3]
+Qh = Q0 + P. COP_c = Q0/P. COP_h = Qh/P = COP_c + 1. Carnot limits in kelvin: COP_c,C = T0/(Tk − T0), COP_h,C = Tk/(Tk − T0).
+Share of Carnot = COP_h / COP_h,C. Error when Tk ≤ T0. Warning above 100 % (impossible) and above 75 % (high for a real machine).
+Daily energy E = P · t_run when running hours are entered.
 
-Panel width pw is an input, because the supplier sets it. Walls run full room height (one panel per column).
-Ceiling and floor run the full length L, stacked across the width W. n_w = ⌈2(L+W) / pw⌉, n_c = n_f = ⌈W / pw⌉.
-Gross areas are shown and door openings are not deducted from the count. U-profile (floor track) = 2(L+W) − door width.
-Junction (wall to ceiling) = 2(L+W). The result carries the assumptions as text.
-
-Example H: 10 × 10 × 3 m room, pw = 1.15 m, door 1.2 × 2.1 m. Walls 35, ceiling 9, floor 9.
-U-profile 38.8 m. Junction 40 m. Door area 2.52 m².
-
-## 2.9 Negative rooms (T_room < 0 °C)
-
-Notes for the engineer, not computed values: check door-frame and edge heaters; check floor insulation or
-heating against frost heave; check that T_fp is below T_room; check that defrost load is in the load.
+### 6.10 Coil air density [v1.3]
+Air flow uses ρ at the entered coil air temperature (dry air, from the psychrometric engine). Without a temperature it falls back to
+ρ = 1.2 kg/m³ and says so.
 
 ---
 
@@ -357,7 +370,17 @@ heating against frost heave; check that T_fp is below T_room; check that defrost
 
 Module generates protocol tables (test name, method, acceptance criterion as an editable field,
 result, pass/fail, signature). Criteria default to "per URS" text, not numbers, unless the user types them.
-Design-basis values (Q0, V̇_sup, ACH, transformer rating) are pulled from the calc modules into the protocol.
+Design-basis values are pulled from the calc modules into the protocol [v1.3]: cold room Q0, design and envelope load;
+HVAC total load, V̇_sup and ACH; electrical demand S_total and transformer rating S_rating; BMS final temperature and largest
+excursion; refrigeration Q0, compressor P, swept volume and condenser heat. Five system types: cold room, HVAC, electrical, BMS,
+refrigeration circuit. A test checks that every basis key exists in what its section stores.
+
+### 7.1 Cross-section links [v1.3]
+- Refrigeration can take Q0 from the last cold room result.
+- Cold room stores its electrical items (evaporator fans n·P, lighting W/m²·area, defrost heaters) and refrigeration stores the
+  selected compressor power. The electrical schedule imports them as rows with η = 1 (input power) and estimated PF
+  (compressor 0.85, fans 0.8, lights 0.9, heaters 1.0), which the user checks against equipment data.
+- The electrical schedule shows each item's current at full load: I = P_in / (√3 · V · PF).
 The app does not claim GMP compliance.
 
 ---

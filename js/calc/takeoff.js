@@ -10,7 +10,7 @@
  *     (door panels are usually cut from the same stock). Gross areas are shown for the same reason.
  *
  * panels(input)  input: L, W, H (m), pw (m, panel width), doorW, doorH (m)
- *   walls      n_w = ceil(2(L+W) / pw),  area_w = n_w · pw · H
+ *   walls      n_w = 2·ceil(L/pw) + 2·ceil(W/pw) (each wall counted on its own), area_w = n_w · pw · H
  *   ceiling    n_c = ceil(W / pw),       area_c = n_c · pw · L
  *   floor      n_f = ceil(W / pw),       area_f = n_f · pw · L   (same layout as ceiling)
  *   U-profile  floor track = 2(L+W) − doorW
@@ -35,7 +35,8 @@
     if (errors.length) return { ok: false, errors: errors };
 
     var perim = 2 * (v.L + v.W);
-    var nW = Math.ceil(perim / v.pw);
+    // Panels do not bend around corners: count each wall on its own.
+    var nW = 2 * Math.ceil(v.L / v.pw) + 2 * Math.ceil(v.W / v.pw);
     var nC = Math.ceil(v.W / v.pw);
     var nF = nC;
     var areaW = nW * v.pw * v.H;
@@ -55,7 +56,7 @@
       junction: perim,
       doorArea: doorA,
       steps: [
-        { label: 'takeoff.s.walls', formula: 'n_w = ceil(2(L+W) / pw)', value: nW, unit: 'pcs', digits: 0 },
+        { label: 'takeoff.s.walls', formula: 'n_w = 2·ceil(L / pw) + 2·ceil(W / pw)', value: nW, unit: 'pcs', digits: 0 },
         { label: 'takeoff.s.ceil', formula: 'n_c = ceil(W / pw)', value: nC, unit: 'pcs', digits: 0 },
         { label: 'takeoff.s.track', formula: 'U-profile = 2(L+W) − door width', value: track, unit: 'm', digits: 2 },
         { label: 'takeoff.s.junction', formula: 'Junction = 2(L+W)', value: perim, unit: 'm', digits: 2 },

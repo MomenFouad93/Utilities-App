@@ -335,7 +335,7 @@
         if (!res.ok) { out.appendChild(UA.warnings(res.errors.map(function (e) { return msg(e, 'block'); }), 'error')); return; }
         renderBlock(res);
         var prev = UA.storage.get('last.hvac', null);
-        var values = Object.assign({}, prev && prev.values, { Qtotal: res.Qtotal, Vsup: res.Vsup, Qs: res.Qs, Ql: res.Ql });
+        var values = Object.assign({}, prev && prev.values, { Qtotal: res.Qtotal, Vsup: res.Vsup, Qs: res.Qs, Ql: res.Ql, ACH: res.ach });
         var units = Object.assign({}, prev && prev.units, { Qtotal: 'kW', Vsup: 'm3/s', Qs: 'kW', Ql: 'kW' });
         if (typeof res.ach === 'number') { values.ACH = res.ach; units.ACH = '1/h'; }
         UA.storage.set('last.hvac', { label: UA.t('hvac.title'), values: values, units: units, when: new Date().toISOString() });

@@ -1,7 +1,7 @@
 /* BMS simulation module. Owner: calc-power.
  * Uses UA.calc.bms (SPEC section 5). Form state is kept at module level so a language switch
  * keeps the inputs. The chart is an inline SVG built with createElementNS (no libraries).
- * Simplified model: humidity uses a simplified coil model; this is not a real control sequence.
+ * Simplified model: moisture is removed or added directly (no coil model); this is not a real control sequence.
  */
 (function () {
   'use strict';
@@ -42,8 +42,8 @@
 
   UA.addStrings('ar', {
     'bms.title': 'محاكاة BMS',
-    'bms.intro': 'محاكاة غرفة بمعادلة طاقة مبسطة، وتحكم PI في الحرارة، وتحكم تناسبي في الرطوبة. جرّب الإعدادات قبل التشغيل.',
-    'bms.disclaimer': 'نموذج مبسط: الرطوبة تستخدم نموذج ملف تبريد مبسطاً ولا تمثل تسلسل تحكم حقيقياً. راجع الإعدادات مع مورد نظام التحكم قبل التشغيل.',
+    'bms.intro': 'محاكاة غرفة بمعادلة طاقة مبسطة، وتحكم PI في الحرارة، وتحكم تناسبي في الرطوبة. استخدمها لفهم سلوك الحلقة، وليس لضبط معاملات الموقع.',
+    'bms.disclaimer': 'نموذج مبسط: الرطوبة تُزال أو تُضاف مباشرة بدون نموذج لملف التبريد، ولا يوجد تأخير للحساس أو المشغّل. السعة الحرارية الافتراضية للهواء فقط، فالغرفة الحقيقية أبطأ بكثير. معاملات PI من هنا لا تنتقل للموقع كما هي.',
     'bms.hint': 'الإعدادات الافتراضية هي مثال E. قيم الرطوبة تقديرية وليست بيانات مورد.',
     'bms.example': 'تحميل مثال',
     'bms.exPick': 'اختر مثالاً',
@@ -83,7 +83,7 @@
     'bms.chart.legend': 'الخط الكامل: القيمة. الخط المتقطع: نقاط الضبط. Q_cool باللون الأزرق، Q_heat باللون البرتقالي.',
     'bms.steps': 'خطوات الحساب',
     'bms.f.V': 'V: حجم الغرفة',
-    'bms.f.C_th': 'C_th: السعة الحرارية',
+    'bms.f.C_th': 'C_th: السعة الحرارية (الافتراضي: الهواء فقط)',
     'bms.f.UA': 'UA: معامل الفقد عبر الغلاف',
     'bms.f.T_out': 'T_out: حرارة الخارج',
     'bms.f.Q_gain': 'Q_gain: حمل داخلي ثابت',
@@ -111,6 +111,7 @@
     'bms.f.duration_h': 'duration: مدة المحاكاة',
     'bms.err.noPsychro': 'وحدة السايكرومتري غير محمّلة.',
     'bms.err.psy': 'حسابات الرطوبة غير صالحة لهذه القيم.',
+    'bms.err.dtUnstable': 'المحاكاة تباعدت: dt = {dt} s أكبر من حد الاستقرار التقريبي {limit} s (2·C_th / (Kp + UA)). قلّل dt.',
     'bms.err.pos': '{sym} يجب أن تكون أكبر من 0.',
     'bms.err.nonneg': '{sym} يجب أن تكون صفراً أو أكبر.',
     'bms.err.pct': '{sym} يجب أن تكون بين 0 و 100 %.',
@@ -125,8 +126,8 @@
   });
   UA.addStrings('en', {
     'bms.title': 'BMS simulation',
-    'bms.intro': 'Lumped room simulation with an energy balance, PI temperature control and proportional humidity control. Test settings before commissioning.',
-    'bms.disclaimer': 'Simplified model: humidity uses a simplified coil model and does not represent a real control sequence. Check settings with the control-system supplier before commissioning.',
+    'bms.intro': 'Lumped room simulation with an energy balance, PI temperature control and proportional humidity control. Use it to see how the loop behaves, not to tune site gains.',
+    'bms.disclaimer': 'Simplified model: moisture is removed or added directly with no coil model, and there is no sensor or actuator lag. The default thermal capacity is air only, so a real room responds much more slowly. PI gains from here do not transfer to site as they are.',
     'bms.hint': 'Default settings are Example E. Humidity values are estimates, not supplier data.',
     'bms.example': 'Load example',
     'bms.exPick': 'Choose an example',
@@ -166,7 +167,7 @@
     'bms.chart.legend': 'Solid line: value. Dashed: setpoints. Q_cool in blue, Q_heat in orange.',
     'bms.steps': 'Calculation steps',
     'bms.f.V': 'V: room volume',
-    'bms.f.C_th': 'C_th: thermal capacity',
+    'bms.f.C_th': 'C_th: thermal capacity (default: air only)',
     'bms.f.UA': 'UA: envelope heat loss coefficient',
     'bms.f.T_out': 'T_out: outdoor temperature',
     'bms.f.Q_gain': 'Q_gain: constant internal gain',
@@ -194,6 +195,7 @@
     'bms.f.duration_h': 'duration: simulated time',
     'bms.err.noPsychro': 'The psychrometric module is not loaded.',
     'bms.err.psy': 'Humidity calculation is not valid for these values.',
+    'bms.err.dtUnstable': 'The simulation diverged: dt = {dt} s is above the approximate stability limit {limit} s (2·C_th / (Kp + UA)). Reduce dt.',
     'bms.err.pos': '{sym} must be greater than 0.',
     'bms.err.nonneg': '{sym} must be 0 or more.',
     'bms.err.pct': '{sym} must be between 0 and 100 %.',
@@ -294,7 +296,10 @@
     titleKey: 'bms.title',
     order: 60,
     mount: function (el, ctx) {
-      if (!form) form = copyData(exampleData('E') || {});
+      if (!form) {
+        var saved = UA.storage.get('form.bms', null);
+        form = saved && typeof saved === 'object' ? saved : copyData(exampleData('E') || {});
+      }
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
 
@@ -353,11 +358,12 @@
           label: T('bms.title'),
           values: {
             T_final: s.T_final, Qcool_tail_mean: s.Qcool_tail_mean, Qheat_tail_mean: s.Qheat_tail_mean,
-            Qcool_max: s.Qcool_max, energy_cool_kWh: s.energy_cool_kWh, alarm_events: s.alarm_events
+            Qcool_max: s.Qcool_max, energy_cool_kWh: s.energy_cool_kWh, alarm_events: s.alarm_events,
+            maxExcursion_K: s.maxExcursion_K
           },
           units: {
             T_final: '°C', Qcool_tail_mean: 'kW', Qheat_tail_mean: 'kW', Qcool_max: 'kW',
-            energy_cool_kWh: 'kWh', alarm_events: ''
+            energy_cool_kWh: 'kWh', alarm_events: '', maxExcursion_K: 'K'
           },
           when: new Date().toISOString()
         });
@@ -367,18 +373,19 @@
         var key = f.key;
         return UA.field({
           id: 'bms-' + key, label: T('bms.f.' + key), value: form[key], unit: f.unit,
-          onChange: function (n, raw) { form[key] = raw; }
+          onChange: function (n, raw) { form[key] = raw; UA.storage.set('form.bms', form); }
         });
       }
 
       var exOptions = [{ value: '', label: T('bms.exPick') }].concat(
-        UA.getExamples('bms').map(function (ex) { return { value: ex.id, label: ex.name }; }));
+        UA.getExamples('bms').map(function (ex) { return { value: ex.id, label: (typeof ex.name === 'object' ? ex.name[UA.lang] : ex.name) }; }));
       var exSelect = UA.select({
         id: 'bms-example', label: T('bms.example'), options: exOptions, value: '',
         onChange: function (v) {
           var data = exampleData(v);
           if (!data) return;
           form = copyData(data);
+          UA.storage.set('form.bms', form);
           rerender();
         }
       });

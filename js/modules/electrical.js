@@ -9,6 +9,7 @@
 
   UA.addStrings('ar', {
     'electrical.title': 'الأحمال الكهربائية والمحول',
+    'electrical.nav': 'الكهرباء',
     'electrical.intro': 'جدول الأحمال، حجم المحول، تيار الحمل، هبوط الجهد، وتصحيح معامل القدرة. كل نتيجة لها خطوات حساب.',
     'electrical.disclaimer': 'قيم تصميم أولية. راجع المحول والكابل ومعايير التركيب المعتمدة في موقعك قبل الشراء أو التركيب.',
     'electrical.example': 'تحميل مثال',
@@ -22,6 +23,16 @@
     'electrical.col.qty': 'qty (عدد)',
     'electrical.remove': 'حذف',
     'electrical.addRow': 'إضافة حمل',
+    'electrical.import': 'استيراد أحمال غرفة التبريد والتبريد',
+    'electrical.import.none': 'لا توجد نتائج محفوظة من غرفة التبريد أو قسم التبريد. احسبهم أولاً.',
+    'electrical.import.done': 'أُضيف {n} حمل. معاملات القدرة والكفاءة تقديرية: راجعها من بيانات المعدات.',
+    'electrical.import.same': 'الأحمال المستوردة موجودة بالفعل في الجدول.',
+    'electrical.imp.comp': 'ضاغط التبريد{m}',
+    'electrical.imp.fans': 'مراوح المبخر (غرفة التبريد)',
+    'electrical.imp.lights': 'إنارة غرفة التبريد',
+    'electrical.imp.defrost': 'سخانات إزالة الثلج',
+    'electrical.col.i': 'I عند الحمل الكامل',
+    'electrical.h.i': 'تيار كل بند عند الحمل الكامل (كل الكمية، بدون معامل الطلب)، ثلاثي الأوجه: I = P_in / (√3 · V · PF).',
     'electrical.noRows': 'لا توجد أحمال. أضف حملاً أو حمّل مثالاً.',
     'electrical.basisNote': 'الصف الجديد يبدأ بقيم تقديرية: η = 0.90 و PF = 0.85 و DF = 1.0 و qty = 1. استبدلها بقيم اللوحة الاسمية.',
     'electrical.params': 'بيانات الموقع والكابل',
@@ -104,6 +115,7 @@
   });
   UA.addStrings('en', {
     'electrical.title': 'Electrical loads and transformer',
+    'electrical.nav': 'Electrical',
     'electrical.intro': 'Load schedule, transformer rating, current, voltage drop and power factor correction. Every result has a calculation trail.',
     'electrical.disclaimer': 'Preliminary design values. Check the transformer, cable and installation standard that applies at your site before buying or installing.',
     'electrical.example': 'Load example',
@@ -117,6 +129,16 @@
     'electrical.col.qty': 'qty (count)',
     'electrical.remove': 'Remove',
     'electrical.addRow': 'Add load',
+    'electrical.import': 'Import cold room and refrigeration loads',
+    'electrical.import.none': 'No saved results from the cold room or refrigeration sections. Calculate them first.',
+    'electrical.import.done': '{n} loads added. Their PF and efficiency are estimates: check them against the equipment data.',
+    'electrical.import.same': 'The imported loads are already in the schedule.',
+    'electrical.imp.comp': 'Refrigeration compressor{m}',
+    'electrical.imp.fans': 'Evaporator fans (cold room)',
+    'electrical.imp.lights': 'Cold room lighting',
+    'electrical.imp.defrost': 'Defrost heaters',
+    'electrical.col.i': 'I at full load',
+    'electrical.h.i': 'Current per item at full load (whole quantity, no demand factor), three-phase: I = P_in / (√3 · V · PF).',
     'electrical.noRows': 'No loads. Add a load or load an example.',
     'electrical.basisNote': 'A new row starts with estimates: η = 0.90, PF = 0.85, DF = 1.0, qty = 1. Replace them with nameplate values.',
     'electrical.params': 'Site and cable data',
@@ -203,6 +225,30 @@
   // Module-level state: survives language switches and re-mounts.
   var uidSeq = 1;
   var form = null;
+  var FORM_KEY = 'form.electrical';
+  function saveForm() {
+    if (!form) return;
+    UA.storage.set(FORM_KEY, {
+      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty }; }),
+      V_LL: form.V_LL, LF: form.LF, R_ohm_km: form.R_ohm_km, X_ohm_km: form.X_ohm_km, L_m: form.L_m, PF_target: form.PF_target
+    });
+  }
+
+  // Rows built from the cold room and refrigeration results (last.coldroom, last.refrig).
+  // Electrical input is entered as kW_out with η = 1, so P_in equals the input power. PF values are estimates.
+  function linkedRows() {
+    var lc = UA.storage.get('last.coldroom', null), lr = UA.storage.get('last.refrig', null);
+    var cv = lc && lc.values ? lc.values : {}, rv = lr && lr.values ? lr.values : {};
+    function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
+    var rows = [];
+    var pComp = pos(rv.P_kW) ? rv.P_kW : (pos(cv.Pelec) ? cv.Pelec : null);
+    if (pComp) rows.push({ name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
+    if (pos(cv.fans_kW)) rows.push({ name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
+    if (pos(cv.lights_kW)) rows.push({ name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
+    if (pos(cv.defrost_kW)) rows.push({ name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
+    return rows;
+  }
+  function round3(x) { return Math.round(x * 1000) / 1000; }
 
   function rowFrom(src) {
     var s = src || {};
@@ -225,13 +271,20 @@
     return null;
   }
   function blankRow() {
-    return rowFrom({ name: '', kW_out: '', eta: 0.9, PF: 0.85, DF: 1, qty: 1 });
+    // kW 0 keeps the totals valid until the user types the load.
+    return rowFrom({ name: '', kW_out: 0, eta: 0.9, PF: 0.85, DF: 1, qty: 1 });
   }
   function shown(v) { return v === undefined || v === null ? '' : String(v); }
 
+  // Engine symbols in messages are shown with their on-screen labels.
+  var SYM_LABEL = { V_LL: 'electrical.p.V_LL', LF: 'electrical.p.LF', R: 'electrical.p.R', X: 'electrical.p.X', L: 'electrical.p.L', PF2: 'electrical.p.PFt' };
   function messages(list) {
     var seen = {};
-    return (list || []).map(function (w) { return T(w.key, w.vars); }).filter(function (m) {
+    return (list || []).map(function (w) {
+      var vars = Object.assign({}, w.vars || {});
+      if (vars.sym && SYM_LABEL[vars.sym]) vars.sym = T(SYM_LABEL[vars.sym]);
+      return T(w.key, vars);
+    }).filter(function (m) {
       if (seen[m]) return false;
       seen[m] = true;
       return true;
@@ -248,9 +301,13 @@
   UA.registerModule({
     id: 'electrical',
     titleKey: 'electrical.title',
+    navKey: 'electrical.nav',
     order: 50,
     mount: function (el, ctx) {
-      if (!form) form = formFrom(exampleData('D'));
+      if (!form) {
+        var saved = UA.storage.get(FORM_KEY, null);
+        form = saved && Array.isArray(saved.items) ? formFrom(saved) : formFrom(exampleData('D'));
+      }
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var tbody = UA.h('tbody');
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
@@ -263,8 +320,17 @@
             PF: UA.num(r.PF), DF: UA.num(r.DF), qty: UA.num(r.qty)
           };
         });
+        saveForm();
+        form.items.forEach(function (r) { if (r._iCell) r._iCell.textContent = '—'; });
         var ls = EL().loadSchedule(items, {});
         if (!ls.ok) { resBox.appendChild(UA.warnings(messages(ls.errors), 'error')); return; }
+        var Vrow = UA.num(form.V_LL);
+        ls.rows.forEach(function (row, i) {
+          var r = form.items[i];
+          if (!r || !r._iCell) return;
+          var I = Vrow > 0 ? row.P_in / row.PF * 1000 / (Math.sqrt(3) * Vrow) : NaN;
+          r._iCell.textContent = UA.fmt(I, 1) + ' A';
+        });
 
         var V = UA.num(form.V_LL), LF = UA.num(form.LF), R = UA.num(form.R_ohm_km);
         var X = UA.num(form.X_ohm_km), L = UA.num(form.L_m), PFt = UA.num(form.PF_target);
@@ -367,6 +433,7 @@
           cellInput(r, 'PF', T('electrical.col.pf') + ' ' + n),
           cellInput(r, 'DF', T('electrical.col.df') + ' ' + n),
           cellInput(r, 'qty', T('electrical.col.qty') + ' ' + n),
+          UA.h('td', { class: 'mono' }, r._iCell = UA.h('span', null, '—')),
           UA.h('td', null, UA.button(T('electrical.remove'), function () {
             form.items = form.items.filter(function (x) { return x !== r; });
             renderRows();
@@ -377,7 +444,7 @@
       function renderRows() {
         tbody.textContent = '';
         if (!form.items.length) {
-          tbody.appendChild(UA.h('tr', null, UA.h('td', { colspan: 7, class: 'note' }, T('electrical.noRows'))));
+          tbody.appendChild(UA.h('tr', null, UA.h('td', { colspan: 8, class: 'note' }, T('electrical.noRows'))));
           return;
         }
         form.items.forEach(function (r, i) { tbody.appendChild(rowEl(r, i)); });
@@ -392,7 +459,7 @@
       }
 
       var exOptions = [{ value: '', label: T('electrical.exPick') }].concat(
-        UA.getExamples('electrical').map(function (ex) { return { value: ex.id, label: ex.name }; }));
+        UA.getExamples('electrical').map(function (ex) { return { value: ex.id, label: (typeof ex.name === 'object' ? ex.name[UA.lang] : ex.name) }; }));
       var exSelect = UA.select({
         id: 'elx-example', label: T('electrical.example'), options: exOptions, value: '',
         onChange: function (v) {
@@ -411,6 +478,7 @@
           UA.h('th', null, T('electrical.col.pf')),
           UA.h('th', null, T('electrical.col.df')),
           UA.h('th', null, T('electrical.col.qty')),
+          UA.h('th', { title: T('electrical.h.i') }, T('electrical.col.i')),
           UA.h('th', null, '')
         )),
         tbody);
@@ -427,7 +495,19 @@
             form.items.push(blankRow());
             renderRows();
             calcAndShow();
-          })),
+          }), UA.button(T('electrical.import'), function () {
+            var add = linkedRows();
+            if (!add.length) { UA.toast(T('electrical.import.none')); return; }
+            var names = {};
+            form.items.forEach(function (r) { names[r.name] = true; });
+            var fresh = add.filter(function (x) { return !names[x.name]; });
+            if (!fresh.length) { UA.toast(T('electrical.import.same')); return; }
+            form.items = form.items.concat(fresh.map(rowFrom));
+            renderRows();
+            calcAndShow();
+            UA.toast(T('electrical.import.done', { n: fresh.length }));
+          }, 'ghost')),
+          UA.h('p', { class: 'note' }, T('electrical.h.i')),
           UA.h('p', { class: 'note' }, T('electrical.basisNote')))));
       el.appendChild(UA.card(T('electrical.params'),
         UA.h('div', { class: 'grid-2' },

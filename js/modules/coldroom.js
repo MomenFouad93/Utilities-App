@@ -172,13 +172,14 @@
       'coldroom.warn.runtime': 'ساعات التشغيل {tRun} h خارج النطاق المعتاد من 12 إلى 20 h.',
       'coldroom.warn.envelope': 'الغلاف يسيطر على الحمل ({share} %): تحقق من العزل.',
       'coldroom.warn.noProduct': 'لم يُدخل حمل منتج (كتلة المنتج صفر أو الحمل صفر).',
+      'coldroom.warn.roomWarmer': 'حرارة الغرفة ({tRoom} °C) ليست أقل من الحرارة الخارجية ({tOut} °C): الغلاف يكسب حرارة سالبة، وهذه ليست غرفة تبريد. راجع المدخلات.',
       'coldroom.warn.productColder': 'حرارة المنتج أقل من حرارة الغرفة: تحقق من T_in. حمل المنتج = صفر.',
       'coldroom.warn.noDefrost': 'E_def = 0: لم يُدخل حمل إذابة. الغرفة ذات المبخر الذي يُذاب عادة لها حمل إذابة.',
       'coldroom.warn.siteDesign': 'T_out: استخدم درجة التصميم الجافة للموقع من بيانات المناخ المحلية.',
       'coldroom.warn.infiltration': 'N_day تقدير ويعتمد على عدد مرات فتح الباب ومدة فتحه.',
       'coldroom.warn.panel': 'لا يشمل الحمل وجوه اللوح ولا وصلاته ولا أركانه، لذلك الحمل الحقيقي أعلى عادة.',
       'coldroom.warn.frost': 'الغرفة تحت 0 °C: تحقق من رفع الأرضية بسبب الصقيع، وتسخين الأرضية، وعزلها.',
-      'coldroom.warn.joint': 'سطح اللوح ({ts} °C) أبرد من نقطة الصقيع للغرفة ({tf} °C). الوصلات والأركان أبرد، ولم تُحسب.',
+      'coldroom.warn.joint': 'السطح الخارجي للوح ({ts} °C) أبرد من نقطة الندى للهواء الخارجي ({tf} °C): خطر تكثف على الألواح. الوصلات والأركان أبرد من السطح ولم تُحسب.',
       'coldroom.warn.copMissing': 'COP_est غير مُدخل، لذلك لم يُحسب P_elec.',
       'coldroom.warn.copPlaceholder': 'P_elec يعتمد على COP المُدخل. يجب أن يكون تقييم الجهاز عند ظروف التصميم، وليس قيمة عامة.',
       'coldroom.warn.uPlaceholder': 'U_door أو U_floor غير مُدخل: استُخدم U_panel = {u} W/m²K كقيمة مؤقتة. أدخل القيمة الفعلية للباب والأرضية.',
@@ -311,13 +312,14 @@
       'coldroom.warn.runtime': 'Run time {tRun} h is outside the typical design range of 12 to 20 h.',
       'coldroom.warn.envelope': 'Envelope dominated load ({share} %): check insulation.',
       'coldroom.warn.noProduct': 'No product load entered (product mass or load is zero).',
+      'coldroom.warn.roomWarmer': 'Room temperature ({tRoom} °C) is not below outside ({tOut} °C): the envelope load turns negative and this is not a cold room. Check the inputs.',
       'coldroom.warn.productColder': 'Product is colder than the room: check T_in. Product load set to zero.',
       'coldroom.warn.noDefrost': 'E_def = 0: no defrost load entered. A cold room with evaporator defrost has one.',
       'coldroom.warn.siteDesign': 'T_out: use the site design dry-bulb from local climate data.',
       'coldroom.warn.infiltration': 'N_day is an estimate that depends on door-opening frequency and time open.',
       'coldroom.warn.panel': 'Panel facings, door frames, corners and joint bridging are not included, so the real load is usually higher.',
       'coldroom.warn.frost': 'Room below 0 °C: check floor frost heave, and whether floor heating or floor insulation is needed.',
-      'coldroom.warn.joint': 'Panel face ({ts} °C) is colder than the room frost point ({tf} °C). Joints and corners are colder and are not calculated.',
+      'coldroom.warn.joint': 'Outside panel face ({ts} °C) is colder than the outdoor dew point ({tf} °C): condensation risk on the panels. Joints and corners run colder than the face and are not calculated.',
       'coldroom.warn.copMissing': 'COP_est not entered, so P_elec is not calculated.',
       'coldroom.warn.copPlaceholder': 'P_elec uses the COP you entered. It must be the rating at design conditions, not a generic value.',
       'coldroom.warn.uPlaceholder': 'U_door or U_floor not entered: U_panel = {u} W/m2K is used as a placeholder. Enter the actual door and floor values.',
@@ -367,10 +369,12 @@
     'coldroom.neg.title': 'ملاحظات الغرف السالبة (تحقق للمهندس، ليست قيماً محسوبة)',
     'coldroom.neg.1': 'تحقق من وجود سخانات لإطار الباب وحوافه لمنع تكوّن الجليد عليها.',
     'coldroom.neg.2': 'تحقق من عزل الأرضية أو تسخينها ضد رفع الصقيع، حسب تصميم الأساس.',
-    'coldroom.neg.3': 'تحقق من أن T_fp أدنى من T_room، ومن أن حمل إزالة الثلج (defrost) داخل في الحمل.',
+    'coldroom.neg.3': 'إذا كان المنتج يتجمد داخل الغرفة (T_fp أعلى من T_room)، تحقق من إدخال الحرارة الكامنة وcp تحت التجمد، ومن أن حمل إزالة الثلج (defrost) داخل في الحمل.',
     'coldroom.to.title': 'حصر الألواح (Take-off)',
     'coldroom.to.pw': 'عرض اللوح المطلوب (pw)',
     'coldroom.to.need': 'أدخل عرض اللوح لحساب الحصر.',
+    'coldroom.to.exHelp': 'مثال H: غرفة المثال A (10 × 10 × 3 م) بعرض لوح 1.15 م: 36 لوح جدار، 9 سقف، 9 أرضية.',
+    'coldroom.to.exBtn': 'مثال H: عرض لوح 1.15 م',
     'takeoff.f.L': 'الطول L', 'takeoff.f.W': 'العرض W', 'takeoff.f.H': 'الارتفاع H',
     'takeoff.f.pw': 'عرض اللوح', 'takeoff.f.doorW': 'عرض الباب', 'takeoff.f.doorH': 'ارتفاع الباب',
     'takeoff.err.num': 'قيمة غير صالحة أو غير موجبة: {field}',
@@ -390,10 +394,12 @@
     'coldroom.neg.title': 'Negative room notes (checks for the engineer, not computed values)',
     'coldroom.neg.1': 'Check for door frame and edge heaters to prevent ice forming on them.',
     'coldroom.neg.2': 'Check floor insulation or floor heating against frost heave, per the foundation design.',
-    'coldroom.neg.3': 'Check that T_fp is below T_room, and that defrost load is included in the load.',
+    'coldroom.neg.3': 'If the product freezes in the room (T_fp above T_room), check that the latent heat and below-freezing cp are entered, and that the defrost load is included.',
     'coldroom.to.title': 'Panel take-off',
     'coldroom.to.pw': 'Panel width ordered (pw)',
     'coldroom.to.need': 'Enter the panel width to compute the take-off.',
+    'coldroom.to.exHelp': 'Example H: the Example A room (10 × 10 × 3 m) with 1.15 m panels gives 36 wall, 9 ceiling and 9 floor panels.',
+    'coldroom.to.exBtn': 'Example H: 1.15 m panels',
     'takeoff.f.L': 'Length L', 'takeoff.f.W': 'Width W', 'takeoff.f.H': 'Height H',
     'takeoff.f.pw': 'Panel width', 'takeoff.f.doorW': 'Door width', 'takeoff.f.doorH': 'Door height',
     'takeoff.err.num': 'Invalid or non-positive value: {field}',
@@ -492,8 +498,14 @@
         render(c.input, res);
         UA.storage.set('last.coldroom', {
           label: UA.t('coldroom.title'),
-          values: { Q0: res.Q0, Qdesign: res.qDesign, Qtrans: res.qTrans, Qsub: res.qSub, Pelec: res.pElec, U: res.U },
-          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/m2K' },
+          values: {
+            Q0: res.Q0, Qdesign: res.qDesign, Qtrans: res.qTrans, Qsub: res.qSub, Pelec: res.pElec, U: res.U,
+            // Electrical items for the load schedule import (rated, not duty-weighted)
+            fans_kW: c.input.nFan * c.input.pFan,
+            lights_kW: c.input.pLight * c.input.roomLength * c.input.roomWidth / 1000,
+            defrost_kW: c.input.eDefrost
+          },
+          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/m2K', fans_kW: 'kW', lights_kW: 'kW', defrost_kW: 'kW' },
           when: new Date().toISOString()
         });
       }
@@ -575,9 +587,11 @@
 
       // Take-off card. Uses the room geometry from the form. Panel width is entered here, not in the engine.
       function takeoffCard(input) {
-        var pw = NaN;
+        var pw = UA.num(UA.storage.get('form.coldroom.pw', ''));
         var body = UA.h('div', { class: 'stack' });
+        var out2 = UA.h('div', { class: 'stack' });
         function redraw() {
+          var body = out2;
           body.innerHTML = '';
           if (!(typeof pw === 'number' && isFinite(pw) && pw > 0)) {
             body.appendChild(UA.warnings([UA.t('coldroom.to.need')], 'info'));
@@ -609,10 +623,18 @@
             return Object.assign({}, s, { label: UA.t(s.label) });
           })));
         }
-        body.appendChild(UA.field({
-          id: 'cr-pw', label: UA.t('coldroom.to.pw'), value: '', unit: 'm',
-          onChange: function (n) { pw = n; redraw(); }
-        }));
+        var pwField = UA.field({
+          id: 'cr-pw', label: UA.t('coldroom.to.pw'), value: isFinite(pw) ? pw : '', unit: 'm',
+          help: UA.t('coldroom.to.exHelp'),
+          onChange: function (n, raw) { pw = n; UA.storage.set('form.coldroom.pw', raw); redraw(); }
+        });
+        body.appendChild(pwField);
+        body.appendChild(UA.h('div', { class: 'row' }, UA.button(UA.t('coldroom.to.exBtn'), function () {
+          pw = 1.15; UA.storage.set('form.coldroom.pw', '1.15');
+          var inp = pwField.querySelector('input'); if (inp) inp.value = '1.15';
+          redraw();
+        }, 'ghost')));
+        body.appendChild(out2);
         redraw();
         return UA.card(UA.t('coldroom.to.title'), body);
       }
@@ -654,18 +676,21 @@
           id: 'cr-example', label: UA.t('examples.load'), value: list[0].id,
           options: list.map(function (x) { return { value: x.id, label: exName(x) }; })
         });
-        return UA.card(null, UA.h('div', { class: 'row' }, sel,
-          UA.button(UA.t('examples.apply'), function () {
+        var applyBtn = UA.button(UA.t('examples.apply'), function () {
             var id = sel.querySelector('select').value;
             var ex = list.filter(function (x) { return x.id === id; })[0];
             if (!ex) return;
-            Object.keys(ex.data).forEach(function (k) { st[k] = ex.data[k]; });
+            // Optional fields the example leaves out are cleared, so earlier typing does not leak into the example.
+            GROUPS.forEach(function (g) { g.f.forEach(function (f) { if (f.optional) st[f.k] = ''; }); });
+            Object.keys(ex.data).forEach(function (k) { st[k] = ex.data[k] === null ? '' : ex.data[k]; });
             save();
             out.innerHTML = '';
             lastRun = null;
             buildForm();
             UA.toast(UA.t('examples.loaded'));
-          })));
+          });
+        applyBtn.setAttribute('data-example-apply', '');
+        return UA.card(null, UA.h('div', { class: 'row' }, sel, applyBtn));
       }
 
       el.appendChild(UA.h('div', { class: 'page-head' },

@@ -41,7 +41,9 @@ p { margin: 0 0 var(--space); }
 a { color: var(--accent); }
 code, .formula { font-family: var(--mono); font-size: 13px; direction: ltr; unicode-bidi: isolate; }
 .mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; text-align: start; }
-.unit { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+.unit { color: var(--ink-3); font-size: 13px; white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
+/* Engineering notation stays left-to-right in both languages (°C, 1/day, W/(m²·K)). */
+.mono, .result-table td, .steps code, bdi.ltr { unicode-bidi: isolate; }
 .note { color: var(--ink-3); font-size: 13px; }
 
 /* ---------- top bar & nav ---------- */
@@ -166,3 +168,18 @@ select.input { direction: inherit; }
 .selftest:empty { display: none; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- print (Qualification protocol, refrigeration report, any section) ---------- */
+@media print {
+  @page { size: A4; margin: 12mm; }
+  .topbar, .nav, .selftest, .toast, button, .btn, select[id$="example"], .no-print { display: none !important; }
+  body, .main { background: #fff !important; color: #000 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .card { box-shadow: none !important; border: 1px solid #999 !important; break-inside: avoid; page-break-inside: avoid; }
+  .table-wrap { overflow: visible !important; }
+  table { width: 100% !important; min-width: 0 !important; table-layout: auto; border-collapse: collapse; font-size: 9pt; }
+  td, th { min-width: 0 !important; white-space: normal !important; word-break: break-word; border: 1px solid #bbb; padding: 3px 4px !important; }
+  .input, input, textarea { border: none !important; background: transparent !important; padding: 0 !important; font-size: 9pt; color: #000 !important; }
+  textarea { resize: none; }
+  a { color: #000; text-decoration: none; }
+  .footer { display: block !important; font-size: 8pt; border-top: 1px solid #999; margin-top: 8mm; }
+}

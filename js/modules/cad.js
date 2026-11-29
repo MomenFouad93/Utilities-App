@@ -1100,9 +1100,9 @@
         rd.onerror = function () { showErrors([UA.t('cad.err.badJson')]); };
         rd.readAsText(f);
       });
-      var exOpts = UA.getExamples('cad').map(function (x) { return { value: x.id, label: x.name }; });
+      var exOpts = UA.getExamples('cad').map(function (x) { return { value: x.id, label: (typeof x.name === 'object' ? x.name[UA.lang] : x.name) }; });
       st.exSel = null;
-      var exWrap = UA.select({ id: uid + '-ex', label: UA.t('cad.example'), options: exOpts.length ? exOpts : [{ value: '', label: UA.t('cad.noExample') }], value: exOpts.length ? exOpts[0].value : '' });
+      var exWrap = UA.select({ id: uid + '-example', label: UA.t('cad.example'), options: exOpts.length ? exOpts : [{ value: '', label: UA.t('cad.noExample') }], value: exOpts.length ? exOpts[0].value : '' });
       st.exSel = exWrap.querySelector('select');
       return UA.h('section', { class: 'cad-panel' },
         UA.h('h2', { class: 'cad-panel-title' }, UA.t('cad.file')),
