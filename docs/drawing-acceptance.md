@@ -73,24 +73,31 @@ keyboard. Phones: the drawing still works in a simplified way; calculations are 
 - 9.2 Ctrl+Z/Y, Ctrl+C/V (copy and paste inside the drawing with base point), Ctrl+A select all, Delete.
 - 9.3 F3, F8, F9, F10 work wherever focus is while the drawing is open.
 
-## Status (lead engineer, before independent QA) — 2026-11-29
-Browser run: /tmp/my-cad/acc.js (CDP, real mouse and keyboard events), 59/59 pass in English at 1366x900, 1366x768 and
-1920x1080 and in Arabic at 1366x768. Unit tests: 293/293. In-app self-test: passed (en, ar).
+## Status after independent review and QA — 2026-11-29
+Evidence: unit tests (tests/*.test.js), the lead's browser run /tmp/my-cad/acc.js (72 checks with real mouse and
+keyboard events, en and ar, 1366x768, 1366x900, 1920x1080), the independent review (/tmp/review-v15) and QA
+(docs/qa-report.md, section "Drawing workspace v1.5"). Every defect they raised is fixed or listed as a limit below.
 
 | Line | Status | Evidence / limit |
 |---|---|---|
-| 1.1–1.4 | Pass | acc 1.1–1.5; at 1366x768 the canvas is 353 px high with the ribbon on screen, 520 px in focus mode |
-| 1.5 | Pass, changed | Focus mode leaves with the same button (Esc stays "cancel command", as in AutoCAD) |
-| 1.6 | Pass | acc 10.1–10.4: 3000 objects, 60 pointer moves and 20 wheel zooms measured |
-| 1.7 | Pass | rows scroll sideways on a phone, no page overflow |
-| 2.1–2.4 | Pass | acc 2.1–2.6; TEXT now asks for the text in place; hatch limit: no islands |
-| 3.1 | Pass | unit tests (line, pline, rect, circle, arc) + acc 3.1, 3.2 |
-| 3.2–3.7 | Pass | acc 3.3–3.12 |
-| 3.8 | Pass | v1.4 regression + one undo step per command (acc 2.6, 3.9) |
-| 4.1–4.6 | Pass | acc 4.1–4.7 incl. rename (4.3b) |
-| 5.1–5.4 | Pass | acc 5.1–5.4, unit tests for old files and sheet styles |
-| 6.1–6.2 | Pass | acc 6.1–6.8 |
-| 7.1 | Limited | Export checked by LibreOffice (renders all objects, Arabic text via \U+ escapes); not opened in AutoCAD here |
-| 7.2–7.3 | Pass | acc 7.2, unit tests (bulges, units, unknown types, name clash, 3000 lines) |
-| 8.1–8.4 | Pass | acc 8.0–8.4; 45 symbols |
-| 9.1–9.3 | Pass | acc 9.1–9.4, 3.6 (Ctrl+A) |
+| 1.1 | Pass | canvas height 328 px at 1366x768 (about 470 px in focus mode), 460 px at 900, 640 px at 1080 |
+| 1.2–1.3 | Pass | palettes beside the canvas (left in Arabic); command history above the command line |
+| 1.4 | Pass, note | GRID F9 is one toggle (grid snap); the grid itself is always drawn |
+| 1.5 | Pass | focus mode hides the app bar and the section menu; Esc with nothing to cancel, or the button, leaves it; it ends when you leave the section |
+| 1.6 | Pass | 3000 objects: about 1–3 ms per mouse move, about 11–16 ms per wheel step; with the CPU slowed 4x: 116 ms per pan move, 151 ms per wheel step |
+| 1.7 | Pass | phone 390 px: no page overflow on any tab; tool rows scroll sideways |
+| 2.1–2.4 | Pass | TEXT and MTEXT open an editor that takes the typing directly; hatch has no islands |
+| 3.1–3.8 | Pass | one undo step per command, and undo never removes earlier work; locked and hidden objects are protected; chamfer takes two distances |
+| 4.1–4.6 | Pass | mirror of a block flips it; copies leave groups; a block used inside another block cannot be deleted |
+| 5.1–5.2, 5.4 | Pass | duplicate layer names refused, also against the Arabic labels of the built-in layers |
+| 5.3 | Limited | linetypes and lineweights on canvas, SVG and PDF; DXF R12 carries linetypes but has no lineweight field |
+| 6.1–6.2 | Pass | AREA perimeter exact for circles and ellipses |
+| 7.1 | Limited | DXF R12 checked with LibreOffice; not opened in AutoCAD here. Arabic layer and block names become LAYER_1, BLOCK_1 (R12 rule); Arabic text is kept |
+| 7.2 | Pass, note | also DIMENSION pictures, HATCH, SPLINE, mirrored blocks, paper space skipped; checked on written test files, not yet on a file from the owner's AutoCAD; rotated text comes in unrotated |
+| 7.3 | Pass | |
+| 8.1–8.4 | Pass | plus: service line tool (tag + flow arrows), run lengths, equipment tags and duty, symbols inside blocks counted, named rooms on any layer, image underlay with scale calibration |
+| 9.1–9.3 | Pass | shortcuts also work while the command line has focus; perpendicular, tangent and nearest snaps added |
+
+Design choices (as in AutoCAD unless noted): a selection window started on an object needs the object fully inside
+when dragged left to right; SCALE does not change text height (text height is a paper size); TRIM does not cut against
+blocks and symbols; JOIN turns arcs into short straight segments.

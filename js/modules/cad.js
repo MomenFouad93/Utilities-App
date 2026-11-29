@@ -36,7 +36,7 @@
     ['break', 'BR'], ['join', 'J'], ['array', 'AR'], ['matchprop', 'MA'], ['block', 'B'], ['insert', 'I'], ['group', 'G'],
     ['ungroup', 'UG'], ['fit', 'Z'], ['zoomw', 'ZW'], ['pipe', 'PIPE'], ['ucal', 'UCAL'], ['umove', 'UMOVE']].forEach(function (t) { TOOL_INFO[t[0]] = ['cad.tool.' + t[0], t[1]]; });
   TOOL_INFO.dim = ['cad.tool.dimAligned', 'DIM'];
-  var SAVED_SET = ['pipeSize', 'pipeArrows', 'layer', 'sides', 'offset', 'filletR', 'chamD', 'chamD2', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
+  var SAVED_SET = ['t', 'doorW', 'winW', 'pipeSize', 'pipeArrows', 'layer', 'sides', 'offset', 'filletR', 'chamD', 'chamD2', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
     'arRows', 'arCols', 'arDx', 'arDy', 'arN', 'arAng', 'insScale', 'insRot', 'lastBlock'];
   var HATCH_PATS = ['SOLID', 'ANSI31', 'ANSI37', 'DOTS'];
   // Commands driven by points: the step machine in mountCad handles them.
@@ -648,7 +648,10 @@
     mount: function (root) { mountCad(root); }
   });
 
+  // focus mode belongs to one visit of the drawing section
+  window.addEventListener('hashchange', function () { if (!/^#cad/.test(location.hash)) document.body.classList.remove('cad-focus'); });
   function mountCad(root) {
+    document.body.classList.remove('cad-focus');
     var uid = 'cad' + Math.random().toString(36).slice(2, 8);
     var st = {
       hist: M.createHistory(loadDoc()),
@@ -740,6 +743,15 @@
       return M.LAYERS.indexOf(id) >= 0 && (!L.name || L.name === id) ? UA.t('cad.layer.' + id) : String(L.name || id);
     }
     UA.cad.layerLabel = layerLabel;
+    // a layer name may not repeat the name shown for another layer (built-in layers show a translated label)
+    function labelTaken(name, exceptId) {
+      var up = String(name || '').trim().toUpperCase(), d = present();
+      return M.layerIds(d).some(function (id) {
+        if (id === exceptId) return false;
+        return layerLabel(id).trim().toUpperCase() === up || String(d.layers[id].name || id).trim().toUpperCase() === up ||
+          (M.LAYERS.indexOf(id) >= 0 && ['ar', 'en'].some(function (lg) { return withLang(lg, function () { return UA.t('cad.layer.' + id); }).trim().toUpperCase() === up; }));
+      });
+    }
     function ltLabel(k) { return k === 'BYLAYER' ? UA.t('cad.prop.byLayer') : k.charAt(0) + k.slice(1).toLowerCase(); }
     function renderStatusLayer() {
       if (st.statusLayer) st.statusLayer.textContent = UA.t('cad.status.layer', { l: layerLabel(curLayer()) }) + '  ·  1:' + present().sheet.scale;
@@ -924,7 +936,9 @@
       });
       st.canvasWrap.appendChild(box);
       st.textEd = box;
-      try { ta.focus({ preventScroll: true }); } catch (err) { ta.focus(); }
+      // the click that opened the editor would give focus back to the canvas: focus the editor after it
+      var focusTa = function () { if (st.textEd === box) { try { ta.focus({ preventScroll: true }); } catch (err) { ta.focus(); } } };
+      focusTa(); setTimeout(focusTa, 0); setTimeout(focusTa, 60);
     }
     function closeTextEditor() { if (st.textEd && st.textEd.parentNode) st.textEd.parentNode.removeChild(st.textEd); st.textEd = null; }
 
@@ -1844,7 +1858,7 @@
       if (t === 'door' || t === 'window') { placeAsset(t, p); return; }
       if (t === 'text') {
         var tp = { x: p.x, y: p.y };
-        openTextEditor(tp, st.set.text && st.set.text !== 'Text' ? st.set.text : '', function (v) {
+        openTextEditor(tp, '', function (v) {
           if (v && v.trim()) { st.set.text = v; addEnt({ type: 'text', x: tp.x, y: tp.y, text: v, h: st.set.textH }); }
         }, true);
         return;
@@ -2287,6 +2301,7 @@
     function viewCentre() { return { x: st.view.x + st.view.w / 2, y: st.view.y + st.view.h / 2 }; }
     function toggleFocus() {
       var on = !document.body.classList.contains('cad-focus');
+      if (on) setTimeout(function () { window.scrollTo(0, 0); }, 0);
       document.body.classList.toggle('cad-focus', on);
       Array.prototype.forEach.call(root.querySelectorAll('[data-act="focus"], .cad-focus-btn'), function (b) { b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       setTimeout(function () { viewChanged(); }, 30);
@@ -2423,10 +2438,8 @@
         UA.h('div', { class: 'grid-2' }, nf('arDx', 'cad.set.arDx', 'mm'), nf('arDy', 'cad.set.arDy', 'mm')),
         UA.h('div', { class: 'grid-2' }, nf('arN', 'cad.set.arN', '', { int: true }), nf('arAng', 'cad.set.arAng', '°')),
         UA.h('h3', null, UA.t('cad.set.archH')),
-        numField(UA.t('cad.set.wallT'), 'mm', st.set.t, function (v) { st.set.t = v; renderHint(); }),
-        UA.h('div', { class: 'grid-2' },
-          numField(UA.t('cad.set.doorW'), 'mm', st.set.doorW, function (v) { st.set.doorW = v; renderOverlay(); }),
-          numField(UA.t('cad.set.winW'), 'mm', st.set.winW, function (v) { st.set.winW = v; renderOverlay(); })),
+        nf('t', 'cad.set.wallT', 'mm'),
+        UA.h('div', { class: 'grid-2' }, nf('doorW', 'cad.set.doorW', 'mm'), nf('winW', 'cad.set.winW', 'mm')),
         txt.node);
     }
 
@@ -2435,6 +2448,7 @@
       var list = UA.h('div', { class: 'cad-layers' });
       var nameIn = UA.h('input', { type: 'text', class: 'input cad-layer-new', placeholder: UA.t('cad.layer.newName'), 'aria-label': UA.t('cad.layer.newName') });
       function addIt() {
+        if (labelTaken(nameIn.value)) { UA.toast(UA.t('cad.err.layerExists', { name: nameIn.value })); return; }
         var r = M.addLayer(present(), nameIn.value, {});
         if (r.error) { UA.toast(UA.t(r.error, { name: nameIn.value })); return; }
         nameIn.value = '';
@@ -2470,6 +2484,7 @@
           nm.addEventListener('change', function () {
             var v = nm.value.trim();
             if (!v || v === label) { nm.value = label; return; }
+            if (labelTaken(v, id)) { nm.value = label; UA.toast(UA.t('cad.err.layerExists', { name: v })); return; }
             var r = M.setLayer(present(), id, { name: v });
             if (r === present()) { nm.value = label; UA.toast(UA.t('cad.err.layerName', { name: v })); return; }
             apply(r);

@@ -40,18 +40,30 @@
   /* ---------- export ---------- */
   function f(n) { return String(Math.round(Number(n) * 10000) / 10000); }
   function norm360(a) { return ((a % 360) + 360) % 360; }
-  function dxfName(s) { return String(s).replace(/[<>\/\\":;?*|=`,\s]+/g, '_').slice(0, 31) || 'LAYER'; }
+  // R12 names (layers, blocks) allow letters A-Z, digits, $, - and _ only; other characters become _ .
+  // A name with no Latin letter or digit left (an Arabic name) gets a numbered fallback chosen by the caller.
+  function dxfName(s) { return String(s).replace(/[^A-Za-z0-9$_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 31).toUpperCase(); }
   // R12 files are not Unicode: characters outside ASCII are written as \U+XXXX (AutoCAD's escape) and decoded on import.
   function enc(s) { return String(s).replace(/[^\x00-\x7e]/g, function (c) { return '\\U+' + ('000' + c.charCodeAt(0).toString(16).toUpperCase()).slice(-4); }); }
   function dec(s) { return String(s).replace(/\\U\+([0-9A-Fa-f]{4})/g, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }); }
 
   function exportDxf(doc) {
     var out = [], n = Math.max(1, Number(doc.sheet && doc.sheet.scale) || 50);
-    var lyrName = {};
+    var lyrName = {}, usedN = {}, blkName = {};
+    usedN['0'] = true;
+    // a unique R12 name; a name with no Latin letter or digit (e.g. Arabic) becomes LAYER_1, BLOCK_1 ...
+    function unique(base, prefix) {
+      var stem = base && /[A-Z0-9]/.test(base) ? base : prefix + '_', v = stem === prefix + '_' ? stem + '1' : stem, k = 2;
+      while (usedN[v]) v = (stem === prefix + '_' ? stem : stem + '_') + (k++);
+      usedN[v] = true;
+      return v;
+    }
     M().layerIds(doc).forEach(function (id) {
       var L = doc.layers[id];
-      lyrName[id] = enc(dxfName(L.name || id));
+      lyrName[id] = unique(dxfName(L.name || id), 'LAYER');
     });
+    Object.keys(doc.blocks || {}).forEach(function (b) { blkName[b] = unique(dxfName(b), 'BLOCK'); });
+    function bName(b) { return blkName[b] || unique(dxfName(b), 'BLOCK'); }
     function g(code, val) { out.push(String(code)); out.push(String(val)); }
     function common(layer, e) {
       g(8, lyrName[layer] || dxfName(layer));
@@ -133,7 +145,7 @@
         var h = Number(e.h) || 3;
         String(e.text).split('\n').forEach(function (ln, i) { text(lay, e, e.x, e.y + i * h * 1.45 * n, ln, h, 'left'); });
       } else if (e.type === 'insert') {
-        g(0, 'INSERT'); common(lay, e); g(2, enc(dxfName(e.block))); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
+        g(0, 'INSERT'); common(lay, e); g(2, bName(e.block)); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
         g(41, f(e.scale || 1)); g(42, f((e.flip ? -1 : 1) * (e.scale || 1))); g(50, f(norm360(-(e.rot || 0))));
         if (e.tag) { var tgs = M().primitives(doc, e).filter(function (q) { return q.tag; }), tg = tgs[tgs.length - 1]; if (tg) text(lay, e, tg.x, tg.y, tg.text, tg.h, 'center'); }
       } else prims(lay, e, M().primitives(doc, e));   // wall, dims, leader, hatch, symbols
@@ -171,7 +183,7 @@
     g(0, 'SECTION'); g(2, 'BLOCKS');
     Object.keys(doc.blocks || {}).forEach(function (name) {
       var b = doc.blocks[name];
-      g(0, 'BLOCK'); g(8, '0'); g(2, enc(dxfName(name))); g(70, 0); g(10, f(b.base[0])); g(20, f(-b.base[1])); g(30, 0); g(3, enc(dxfName(name)));
+      g(0, 'BLOCK'); g(8, '0'); g(2, bName(name)); g(70, 0); g(10, f(b.base[0])); g(20, f(-b.base[1])); g(30, 0); g(3, bName(name));
       b.entities.forEach(function (ch) { entity(doc.layers[ch.layer] ? ch : Object.assign({}, ch, { layer: 'draft' })); });
       g(0, 'ENDBLK'); g(8, '0');
     });
@@ -225,6 +237,7 @@
     function layerId(name) {
       var nm = String(name || '0');
       var id = M().layerIdFrom(nm) || 'L0';
+      if (M().LAYERS.indexOf(id.toLowerCase()) >= 0) id = id.toLowerCase();
       if (!layers[id]) layers[id] = M().layerDef(id, { name: nm, color: '#2b2b2b' });
       return id;
     }
@@ -463,6 +476,7 @@
               }
               if (nm !== null) {
                 var id = M().layerIdFrom(nm) || 'L0';
+                if (M().LAYERS.indexOf(id.toLowerCase()) >= 0) { id = id.toLowerCase(); nm = id; }
                 layers[id] = M().layerDef(id, { name: nm, color: aciToHex(col === 7 ? 250 : col), linetype: M().LINETYPES.hasOwnProperty(lt) ? lt : 'CONTINUOUS', visible: col >= 0, locked: !!(fl & 4) });
               }
               i = j;

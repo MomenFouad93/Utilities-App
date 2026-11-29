@@ -92,7 +92,7 @@ test('merge: block name clash is renamed and its inserts follow; 3000 lines merg
   assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms');
 });
 
-test('Arabic text and layer names are written as \\U+ escapes (pure ASCII file) and come back intact', () => {
+test('Arabic text is written as \\U+ escapes (pure ASCII file) and comes back intact; Arabic layer names get valid R12 names', () => {
   let d = M.createDoc();
   d = M.addLayer(d, 'مياه مبردة', { color: '#1565c0' }).doc;
   const id = Object.keys(d.layers).find(k => d.layers[k].name === 'مياه مبردة');
@@ -102,7 +102,9 @@ test('Arabic text and layer names are written as \\U+ escapes (pure ASCII file) 
   assert.ok(s.includes('$EXTMIN') && s.includes('$EXTMAX'));
   const back = X.importDxf(s, { scale: 50 });
   assert.equal(back.entities[0].text, 'غرفة الكمبروسر 1');
-  assert.ok(Object.values(back.layers).some(l => l.name === 'مياه_مبردة'));
+  assert.ok(Object.values(back.layers).some(l => l.name === 'LAYER_1'));
+  assert.ok(/\r\n2\r\nLAYER_1\r\n/.test(s));
+  assert.equal(back.entities[0].layer, Object.keys(back.layers).find(k => back.layers[k].name === 'LAYER_1'));
 });
 
 test('import: DIMENSION picture block, HATCH (polyline and edge paths), SPLINE by control points and by fit points', () => {

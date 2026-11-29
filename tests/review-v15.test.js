@@ -71,7 +71,7 @@ test('DXF export keeps objects on a layer that is off, and fills an L-shaped sol
   d = M.setLayer(d, 'walls', { visible: false });
   d = M.addEntity(d, { type: 'hatch', layer: 'draft', pattern: 'SOLID', pts: [[0, 0], [2000, 0], [2000, 1000], [1000, 1000], [1000, 2000], [0, 2000]] }).doc;
   const s = X.exportDxf(d);
-  assert.ok(/\r\nLINE\r\n8\r\nwalls/.test(s));
+  assert.ok(/\r\nLINE\r\n8\r\nWALLS/.test(s));
   assert.equal((s.match(/\r\nSOLID\r\n/g) || []).length, 4);
 });
 

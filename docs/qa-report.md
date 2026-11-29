@@ -526,3 +526,156 @@ Fixed in `transformSel` (`kind === 'copy'` now joins the open undo step). Verifi
 the QA agent: `t27-copy.js` on index and dist gives `ctrlZToRestore: 1` for every way of ending Copy (Esc, Enter,
 right-click, Esc Esc, switching tool), and `t21-cadsuite.js` passes 93/93 on index EN and dist AR. `node --test` 252/252,
 self-test PASSED on both builds.
+
+---
+
+## Drawing workspace v1.5 — independent QA (832bf8c), 2026-11-29
+
+**Scope:** the drawing section (`#cad`) against `docs/drawing-acceptance.md` sections 1–9, plus the nine behaviour changes listed for 832bf8c. Same rules as before: I edited only this file, ran no git commands, and did not test the live URL. Scripts are in `/tmp/qa-scripts` (`cadlib15.js`, `t41`–`t62`, `t21v15.js`, `gitsnap.py`) and results in `/tmp/qa-out`.
+
+### What I tested, and why not the working tree
+
+Branch v1.5 moved from 7db6f8d to 832bf8c while I was testing. Two consequences:
+
+- **The working tree is not 832bf8c.** After the 832bf8c commit (18:52), `js/modules/cad.js` and `js/cad/commands.js` in `/home/claude/utilities-app` changed again (18:53–18:54). `dist/utilities-app.html` (18:52) no longer matches the sources.
+- **Some of my earlier 7db6f8d runs were affected.** The DXF and utilities runs (18:43–18:52) overlapped those edits.
+
+So I extracted both commits read-only from `.git` with a small script (`gitsnap.py`: loose objects and pack index, every blob checked against its SHA-1) into `/tmp/qa-832` and `/tmp/qa-7db`. **All results below are for the exact 832bf8c snapshot**, with both `index.html` and `dist/utilities-app.html` (its dist matches its sources). 7db6f8d results are shown only where they explain a fix or show a defect is older.
+
+**Not tested:** the uncommitted edits now in `/home/claude/utilities-app`.
+
+**Input method:**
+- Real CDP mouse events (left, right and middle buttons; Shift; wheel), keyboard events with `code` and text, and touch events.
+- Clicks on ribbon tabs, buttons, checkboxes, radios and text fields are real clicks at the element's centre, after checking it isn't covered.
+- Selects are changed with real arrow keys.
+- Only the native colour picker and file chooser are set by script (`DOM.setFileInputFiles`).
+
+**Matrix:** 1366x768, 1366x900 and 1920x1080, EN and AR, index and dist. Phone runs at 390x844 with touch.
+
+### Verdict
+
+**Not ready for sign-off: 2 major, 7 minor defects.**
+
+The engine is solid. Every new command works end to end with typed values, Esc, repeat, one-step undo/redo, and sensible messages for wrong input:
+- **Tests:** 45/45 in two configurations; 0 exceptions and 0 console errors across all runs.
+- **Formats:** DXF import/export, blocks, groups, grips, layers and utilities all work.
+- **Scale:** 3000 objects stay smooth.
+- **Fixes in 832bf8c:** 8 of the 9 listed changes are confirmed. The exception is (1): the window-from-an-object behaviour works, but has the minor edge case V8.
+
+The two majors both affect what a user meets on the first try:
+- **V1:** TEXT/MTEXT/LEADER don't receive typed text after a real mouse click.
+- **V2:** the page overflows sideways on a phone.
+
+### Defects (832bf8c)
+
+| ID | Sev | Area | Steps to reproduce | Expected | Actual | Evidence |
+|---|---|---|---|---|---|---|
+| V1 | **Major** | TEXT, MTEXT, LEADER (in-place editor) | 1. Click Annotate › Text (or type `T` and Enter).<br>2. Click a point on the canvas.<br>3. Type `PUMP`, then press Enter. | The editor has the caret; the text is placed. | The editor opens, but focus stays on the canvas (`activeElement` is `svg.cad-svg` at 50, 150, 400 and 1000 ms). The keys go to the command line: "Unknown command: PUMP", and nothing is placed. The editor calls `textarea.focus()` inside the canvas `pointerdown`, but the browser's default mousedown action then focuses the canvas (tabindex 0). Same on index and dist, EN and AR, and already on 7db6f8d. The lead's `acc.js` focuses the textarea by script, which hides this. | `t53-te.js`, `t52` "TEXT editor gets the keystrokes" |
+| V2 | **Major** | Phone 390x844 (acceptance 1.7) | Open `#cad` on a 390 px phone (Chrome mobile emulation). | No page overflow; the tool rows scroll inside themselves. | `document.scrollWidth` is 1706 and the layout viewport grows to `innerWidth` 1560 (visual viewport 390). `.cad-rhead`, `.cad-rpanel` and `.cad-tgroup` are laid out 1683 px wide outside any scroll container, so the whole page scrolls sideways (`scrollX` 1200 reached). In the touch run, 4 Insert-tab tools (Block, Insert, Group, Ungroup) were covered and could not be tapped. The other sections stay at 390. Same on 7db6f8d. | `t60-wide.js`, `t61-wide2.js`, `phone-scrolled-false.png`, `t59` |
+| V3 | Minor | TEXT editor | Place a text, then start TEXT again and click. | An empty editor, or the old text selected so typing replaces it. | The editor opens pre-filled with the previous text ("FIRST"); typing (after clicking into it) appends. In my utilities run the second room was named `PUMP ROOMAHU ROOM, "B"` in the room schedule CSV, EN and AR. | `t55-te2.js`, `util-8-*-rooms.csv` |
+| V4 | Minor (AutoCAD risk) | DXF export, non-ASCII layer names | 1. Add a layer named in Arabic (e.g. "مياه مبردة CHWS").<br>2. Draw on it.<br>3. Export DXF. | A valid R12 layer name, with the colour kept. | The LAYER table and entity code 8 hold `\U+0645\U+064A…_CHWS`. R12 names allow only letters, digits, `$`, `-` and `_`. LibreOffice drops that layer's colour (the line prints black, not blue), while ASCII layers keep theirs. AutoCAD may reject the name; unverified here. | `lo8b/alltypes.dxf`, `lo8b/crop.png` |
+| V5 | Minor (claim) | DXF lineweights (acceptance 5.3) | Export a line with lineweight 0.7 (layer or override). | Line 5.3 says lineweights show in DXF. | The DXF has no lineweight data (no group 370; R12 has no lineweight field). The canvas, SVG (`stroke-width 0.7`) and PDF (1.98 pt) are correct. | `t48` DXF scan: `370 codes: 0` |
+| V6 | Minor | Layers in Arabic | 1. In Arabic, add a layer named "الجدران", or rename a custom layer to it.<br>2. Look at the Layers palette. | Refused, as in English ("Walls" is refused). | Accepted, so two layers show "الجدران". Uniqueness is checked against stored names and ids (WALLS), not the translated label. The case duplicates seen on 7db (CHWS/chws, Walls) are fixed on 832. | `t44-8-i-ar-900` L3; `M.addLayer` check |
+| V7 | Minor | Settings persistence (acceptance item 7) | 1. In Drawing settings, set wall thickness 250 and door width 1000.<br>2. Reload. | Kept. | Back to 200 and 900. Polygon sides, text height, hatch and array settings, aids, ribbon tab and current layer are kept. Cause: these fields' handlers don't call `saveSettings()`. | `t57-persist.js` |
+| V8 | Minor | Selection window started on an object (change 1) | 1. Select tool.<br>2. Press on an unselected line.<br>3. Drag right-to-left toward the lower left. | A crossing window that includes the line you pressed on. | The pressed line is selected only if the drag goes to one side of it (sub-pixel): 0 selected going down-left, 1 going up-left. Dragging from an object no longer moves it, a click selects, and dragging a selected object moves it, as intended. | `t54-cross.js` |
+| V9 | Minor | Focus mode | 1. Turn on Focus mode at 1366x768 or 1366x900.<br>2. Leave `#cad` while it is on. | Ribbon reachable; the state ends when leaving. | The page scrolls 172 px, so the ribbon is off-screen (only the keyboard, or scrolling up, reaches it). `body.cad-focus` stays set on other sections (no visible effect there) and focus mode is still on when coming back. The 7db problem (nav covering 12% of the canvas) is fixed: the nav is hidden and 0% of the canvas is covered. | `t52` (6), `t41` FOCUS rows |
+
+**Notes (not defects):**
+- **Paste base point:** Ctrl+V uses the selection's top-left on screen as the base point (AutoCAD uses lower-left); the preview shows the result.
+- **Message wording:** "1 objects imported from DXF".
+- **Quota message:** the storage-full message is a short toast. After space is freed, the next edit saves everything (401/401).
+- **PDF and Arabic:** the PDF replaces Arabic with "?" and says so, which is the documented limit.
+
+### Fixed in 832bf8c (were failing on 7db6f8d in my run)
+
+| Item | 7db6f8d | 832bf8c |
+|---|---|---|
+| Copies of a group (CO, MI, AR) | Stayed in the source group: one click on a copy selected all 4 | Copy, mirror, array, offset and paste results leave the group |
+| Focus mode | Nav not hidden; it covered 12% of the canvas (1366x768) | Nav and app bar hidden, 0% covered, idle Esc leaves |
+| Status bar at 1366x768 | Bottom at 775 px (cut off) | Bottom at 768 px |
+| Layer names differing only in case ("CHWS"/"chws", "Walls") | Accepted | Refused |
+
+### Acceptance list (my evidence, 832bf8c)
+
+| Line | Result | Evidence / limit |
+|---|---|---|
+| 1.1 | Limited | Ribbon with 5 tabs works. The canvas is 328 / 460 / 640 px tall at 768 / 900 / 1080, about 43–59% of the screen; focus mode gives 433 / 565 / 745 px. |
+| 1.2 | Pass | Properties, Layers, Blocks, Settings, Sheet and File palettes; every control exercised (`t44`: 18/18 EN, 16/18 AR, see V6). |
+| 1.3 | Pass | History shows commands, values and messages (`› AA / Area = 10.000 m² …`). |
+| 1.4 | Limited | X/Y, GRID F9, ORTHO F8, POLAR F10, OSNAP F3, current layer and scale are present. There is one GRID button (grid plus snap); no separate "Snap to grid" toggle as the line lists. |
+| 1.5 | Pass (V9) | Hides the app bar and nav; the button or an idle Esc leaves. |
+| 1.6 | Pass | See the numbers below. |
+| 1.7 | **Fail** | V2. |
+| 2.1 | **Fail** (text only) | Line, polyline, rectangle, circle, arc, curve, polygon, freehand, wall, room, door and window pass (v1.4 suite 86/93; the 7 are expected v1.5 changes or my adapter). Text: V1. |
+| 2.2 | Pass | Ellipse rx 1500, ry 500; a 0 half-axis is refused; Esc, repeat and one undo work. |
+| 2.3 | Pass | Hatch picked inside a rectangle, closed polyline, circle and ellipse (one undo each); an open line or empty space gives "No closed boundary". ANSI31 drawn; ANSI37 set from Settings; SOLID exported. Scale and angle were not varied. |
+| 2.4 | **Fail** in real use | MTEXT two lines with Ctrl+Enter, Esc cancels, empty places nothing. Works only once the user clicks into the editor (V1, V3). |
+| 3.1 | Pass | Trim: line between lines; polyline segment; rectangle side; circle to arc; arc; line against circle, arc and polyline; "nothing crosses" message. Extend: line to line, polyline end, arc to line (to 323.13°), line to circle. Wrong type or no boundary gives a message. One undo each. |
+| 3.2 | Pass | Fillet R500 (arc r 500, both lines trimmed), R0 sharp corner. Parallel lines, the same line twice and a circle each give a message. Chamfer asks for two distances (300 / "Second <300>" 500), giving a bevel at 300 and 500. |
+| 3.3 | Pass | Break between two points, at one point (Enter), and on a circle (makes an arc). Join of 3 touching lines gives a 4-point polyline; a gap or an empty selection gives a message. |
+| 3.4 | Pass | Stretch: the rectangle right edge moves (w 2000 → 3000), the line end inside moves; an empty window gives a message. |
+| 3.5 | Pass | Rectangular 3x4 = 12 (one undo), polar 6; count 0 gives "1 to 500"; an empty selection gives a message. |
+| 3.6 | Pass | Match properties copies layer, colour, linetype and lineweight; a ByLayer source clears the overrides. |
+| 3.7 | Pass | Grip drag: line end and middle, circle centre and quadrant (r 800 → 1200), rectangle corner, polyline vertex, arc end; click-then-click also works. One undo each. |
+| 3.8 | Pass | Each command was one undo in every check; undo during a running command never removed earlier work (change 2). |
+| 4.1–4.4 | Pass | Block from a selection; a duplicate name gives a message with no overwrite. Insert from the palette with scale 2 and rotation 90 (turns counter-clockwise on screen, like ROTATE). Rename (inserts follow); a duplicate name is refused. Delete is disabled for used blocks, including blocks used only inside another block; unused blocks delete. Nested block (SKID containing PUMP inserts) inserts and explodes one level. |
+| 4.5–4.6 | Pass | Clicking one member selects the group; move, copy and ungroup work. Mirror of an insert gives a flipped insert (`flip: true`), drawn mirrored, written to DXF as 42 = −1 with rotation 180, drawn mirrored by LibreOffice, and read back flipped. |
+| 5.1 | Pass (V6) | Add, rename, duplicate refused (EN), delete empty; built-in and in-use layers are protected. Colour, linetype (dashed on canvas) and lineweight; on/off hides and deselects; lock blocks select, move and delete; set current. |
+| 5.2 | Pass | Properties palette: layer, own colour, linetype, lineweight, back to ByLayer; text content edit. One undo. |
+| 5.3 | Limited | Canvas, SVG and PDF carry linetype, colour and lineweight. DXF carries linetype and colour, but no lineweight (V5), and loses the colour of non-ASCII layers in LibreOffice (V4). |
+| 5.4 | Pass | v1.3 (6 layers) and v1.4 (7 layers) drawings open from storage and from file (8/8 objects, no error) and can be edited. |
+| 6.1 | Pass | DLI horizontal and vertical; DAN between two lines (parallel gives a message); DRA and DDI (on a line: "Nothing selected"); leader with text (when the editor is clicked, see V1). |
+| 6.2 | Pass | AREA by points and by object = 10.000 m², perimeter 13.000 m. LIST shows type, layer, colour, linetype and sizes; ID shows Y up; DIST 5000. |
+| 7.1 | Limited | Export of 25 objects of every type. LibreOffice 24 draws them all, including linetypes, hatches, dimensions, nested inserts with rotation, and Arabic text through `\U+` escapes. Gaps: V4, V5. AutoCAD not available here. |
+| 7.2 | Pass | `/tmp/dxfcheck/sample.dxf`: 25 objects plus block PUMP. My file in metres ($INSUNITS 6): a 4 m line becomes 4000 mm; an LWPOLYLINE bulge gives 20 arc points; ELLIPSE, ARC, CIRCLE, SOLID; `\U+` Arabic and MTEXT `{\f…;}\P` decoded; nested BLOCK and INSERT. 3DFACE, SPLINE, HATCH and DIMENSION are listed as "Not imported". A block name clash becomes PUMP_1 and the nested insert follows. Truncated, binary and empty files give "No readable objects". One undo removes the whole import. |
+| 7.3 | Pass | SVG parses, PDF passes `qpdf` and is A3 (with the Arabic "?" warning), JSON saves. Examples G (10) and L (14) load on both builds. |
+| 8.1 | Pass | 45 symbols, all placed by real click then click: valves, PI/TI/FI/LI, chiller, boiler, dryer, receiver, plate HX, PW skid, generator, UPS, MCC, fire extinguisher and hose. The air compressor appears as "Compressor unit". |
+| 8.2 | Pass | 14 service layers with colour, linetype and lineweight; a second click says "already there". |
+| 8.3 | Pass | BOM CSV with a UTF-8 BOM (bytes `ef bb bf`), headers in EN or AR, counts by type, size and layer. Empty drawing gives a message and no download. |
+| 8.4 | Pass (V3) | Rooms on the walls layer only (the draft rectangle is ignored), named by the text inside; area, perimeter and total are correct (12.00 / 14.00, 9.00 / 12.00, total 21.00), in EN and AR. |
+| 9.1 | Pass | Aliases are shown on the buttons; Enter and Space repeat; Esc cancels (and leaves focus mode when idle). |
+| 9.2 | Pass | Ctrl+Z/Y/C/V/A and Delete work from the canvas and from the empty command line; Delete edits text when the command line has text (change 5). |
+| 9.3 | Pass | F3, F8, F9 and F10 toggle from page or canvas focus and are prevented in the drawing; on other sections they reach the browser. |
+
+### Numbers
+
+**Unit tests and self-test (832bf8c):**
+- `node --test tests/*.test.js`: 306/306 pass (7db6f8d: 293/293).
+- Self-test (`?selftest=1`, `--dump-dom`): PASSED on index and dist, EN and AR (cad: 375 controls, 348 clicked, 0 failures).
+
+**Ribbon sweep (`t41`):**
+- 118 buttons per run (all 5 tabs, quick access, status bar) by real click.
+- 0 exceptions and 0 not clickable.
+- The only no-effect clicks are disabled Undo/Redo, an already-active Select, and Fit on a fitted view.
+- Runs: 832 in 2 configurations; 7db in 7 configurations (3 viewports x EN/AR x both builds).
+
+**Suite totals:**
+- Commands (`t46`): 45/45 at 1366x900 EN index and 1366x768 AR dist.
+- v1.4 regression through the ribbon (`t21v15`): 86/93 at 1366x900, EN index and AR dist. The 7 are expected changes (TEXT now opens an editor; TRIM now works on rectangles) or my adapter (moved controls).
+- Change list (`t52`): 8/10. The two are V8 and V1.
+- Navigation smoke (`t1`, both builds, AR and EN, 1366 and 390): 72/72 section loads clean, no dialogs.
+
+**Performance, 3000 objects (832bf8c, headless container):**
+- Page ready: 954–1074 ms.
+
+| Measure | Empty drawing | 3000 objects | 3000 objects, 4x CPU throttle |
+|---|---|---|---|
+| Wheel zoom, to the second animation frame | 67 ms | 83 ms (one extra frame) | median 151 ms, p95 201 ms |
+| Middle-button pan, per move | 50 ms | 50 ms | median 116 ms, p95 149 ms |
+| Pointer move in LINE with object snap: handler | 0.1 ms | median 1.0–1.1 ms, p95 2.6–3.8 ms | median 5.4 ms, p95 11 ms |
+| Pointer move: to next frame | — | median 1.7–1.9 ms | median 10.3 ms, p95 16.8 ms |
+| New circle (click, type 150, Enter) | 227 ms | 320–368 ms | 1015 ms |
+| Undo | — | 122–136 ms | 231 ms |
+
+- The snap marker was present during the pointer moves.
+- Figures include CDP round-trips; the empty-drawing column is the baseline.
+- Smooth on this machine. A slow laptop (4x) would pan at about 8 fps.
+
+### Not tested, or only partly
+
+- **The uncommitted working-tree edits** after 832bf8c (see the top of this section).
+- **AutoCAD** (not available). V4 could matter there.
+- **Real phones and pinch zoom.** Mobile was emulated with touch.
+- **Hatch with varied scale and angle;** the DOTS pattern.
+- **A print button:** there is none in the drawing section; I tested the exports instead.
+- **Non-ASCII block names in DXF:** not tested; likely the same risk as V4.

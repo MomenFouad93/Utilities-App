@@ -236,3 +236,11 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 @media (min-width: 960px) {
   body:has(.cad-ws) .topbar, body:has(.cad-ws) .nav { position: static; }
 }
+
+/* phones: the ribbon never widens the page; each tool row scrolls sideways */
+@media (max-width: 959px) {
+  .cad-ribbon, .cad-rhead, .cad-rpanel, .cad-syms, .cad-pal-group { min-width: 0; max-width: 100%; }
+  .cad-rpanel > .cad-tgroup { min-width: 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .cad-pipe-opts { flex: 0 0 auto; }
+  .cad-work.cad-ws, .cad-ws > * { min-width: 0; max-width: 100%; }
+}
