@@ -229,7 +229,7 @@
   function saveForm() {
     if (!form) return;
     UA.storage.set(FORM_KEY, {
-      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty }; }),
+      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty, src: r.src || null }; }),
       V_LL: form.V_LL, LF: form.LF, R_ohm_km: form.R_ohm_km, X_ohm_km: form.X_ohm_km, L_m: form.L_m, PF_target: form.PF_target
     });
   }
@@ -242,10 +242,10 @@
     function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
     var rows = [];
     var pComp = pos(rv.P_kW) ? rv.P_kW : (pos(cv.Pelec) ? cv.Pelec : null);
-    if (pComp) rows.push({ name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
-    if (pos(cv.fans_kW)) rows.push({ name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
-    if (pos(cv.lights_kW)) rows.push({ name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
-    if (pos(cv.defrost_kW)) rows.push({ name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
+    if (pComp) rows.push({ src: 'link:comp', name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
+    if (pos(cv.fans_kW)) rows.push({ src: 'link:fans', name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
+    if (pos(cv.lights_kW)) rows.push({ src: 'link:lights', name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
+    if (pos(cv.defrost_kW)) rows.push({ src: 'link:defrost', name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
     return rows;
   }
   function round3(x) { return Math.round(x * 1000) / 1000; }
@@ -255,7 +255,8 @@
     return {
       uid: uidSeq++,
       name: s.name === undefined || s.name === null ? '' : String(s.name),
-      kW_out: s.kW_out, eta: s.eta, PF: s.PF, DF: s.DF, qty: s.qty
+      kW_out: s.kW_out, eta: s.eta, PF: s.PF, DF: s.DF, qty: s.qty,
+      src: s.src || null      // 'link:comp' etc. for imported rows: language-independent duplicate check
     };
   }
   function formFrom(data) {
@@ -498,9 +499,12 @@
           }), UA.button(T('electrical.import'), function () {
             var add = linkedRows();
             if (!add.length) { UA.toast(T('electrical.import.none')); return; }
+            // Duplicate check on the source tag, not the (translated) name.
+            var have = {};
             var names = {};
-            form.items.forEach(function (r) { names[r.name] = true; });
-            var fresh = add.filter(function (x) { return !names[x.name]; });
+            form.items.forEach(function (r) { if (r.src) have[r.src] = true; names[r.name] = true; });
+            // rows saved before source tags existed are matched by name
+            var fresh = add.filter(function (x) { return !have[x.src] && !names[x.name]; });
             if (!fresh.length) { UA.toast(T('electrical.import.same')); return; }
             form.items = form.items.concat(fresh.map(rowFrom));
             renderRows();

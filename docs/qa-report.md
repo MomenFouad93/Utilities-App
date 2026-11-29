@@ -287,3 +287,71 @@ Each feature below was tested on index in EN and AR, and on dist in EN, unless n
 - Browsers other than Chrome.
 - GitHub Pages hosting.
 - Opening the new external GitHub link on Home (`target="_blank" rel="noopener"`). It needs network access, which this environment doesn't have.
+
+---
+
+## Confirmation pass (7741ad6)
+
+**Date:** 2026-11-29
+**Same rules:** I edited only this report and ran no git commands.
+
+The code is the checkout in `/home/claude/utilities-app`, which the coordinator identified as commit 7741ad6. I didn't verify the hash because I ran no git commands. My copy of the build script reproduces `dist/utilities-app.html` byte for byte (400,039 bytes).
+
+`node --test tests/*.test.js`: **234 tests, 234 pass, 0 fail, 0 skipped.**
+
+t1 smoke run (nav, blank sections, raw keys, exceptions, NaN/undefined):
+
+| Builds | Languages | Viewports | Section loads | Issues |
+|---|---|---|---|---|
+| index, dist | AR, EN | 1366, 390 | 72 | 0 |
+
+There were 0 exceptions, 0 console errors and 0 dialogs.
+
+Print checks used `Page.printToPDF` at A4 portrait. I also ran a print-media scan at the A4 printable width (718 px) on index and dist, in EN and AR. I looked at the rendered PDF pages for refrigeration (EN and AR), electrical (EN) and Qualification (EN and AR).
+
+### Verdict
+
+**Not ready. 2 major defects remain.**
+
+- **N6:** the printed qualification protocol clips everything typed into the table, including the verdict.
+- **N5:** the electrical load import adds the same loads again after a language switch.
+
+N1, N2, N3 and D16 are fixed. N4 is partly fixed.
+
+### Requested items
+
+| Item | Status | Evidence |
+|---|---|---|
+| N1: refrigeration R1 print | **Fixed** | The Model and cross-reference tables print with readable columns in both EN and AR. For example, the PDF text reads `SA-10 Sample A 113 % 9.00 3.00 14.0 Accepted`. No cell under 34 px wide. The rendered AR page is correct. |
+| N1: electrical EN print | **Fixed** | Every column is readable, including I at full load (20.3, 3.2, 13.8, 4.6 and 8.7 A). Only the empty remove-button column touches the right edge of the card, which loses no content. |
+| D06: Qualification print, 7 columns, AR and EN | **Columns fixed; content clipped (see N6)** | All 7 headers are present in EN and AR and the table fits the page. The nav, top bar and buttons are hidden. |
+| N2: BMS Example E → Qualification → BMS | **Fixed** | Shows "Largest excursion after band entry: — (the last run gave no value, e.g. the band was not reached)". The Arabic text matches. The same text is reused for HVAC (see N7). |
+| N3: Home "1 worked example" | **Fixed** | EN: "1 worked example" and "2 worked examples". AR: "مثال واحد محمّل" and "2 أمثلة محمّلة". |
+| N4: Verdict header, IDs, empty dates | **Partly fixed** | The "Verdict" header and the IDs (CR-IQ-01 to 06) no longer break mid-word. Empty date cells still print the browser placeholder "mm/dd/yyyy": 5 of 6 rows, in EN and AR, on both builds. |
+| D16: units | **Fixed** | The psychro step now reads "bisection −60 to 60 °C, tol 0.01 °C". The cold room warning now reads "U_panel = 0.222 W/(m²·K)". The Arabic version reads "W/m²K", which is a trivial difference. A full-body scan with all steps open finds no `degC`, `W/m2K`, `m2`, `m3/h` or `kg/m3` in any section in either language. |
+
+### Items carried over from the regression pass
+
+The advisor review flagged these after the last write-up. I re-ran them on 7741ad6, except where noted.
+
+- **D05:** all three free-text fields (`#q-project`, `#q-system`, `#q-urs`) are `inputmode="text"`. Fixed.
+- **D15:** after "Add load", the four result tables stay and there is no error. Fixed. (Checked during the switch to the new commit.)
+- **D07:** I computed compressor, coils, heat pump and audit in one state and exported once. The CSV has every section: Q0, best fit, Vb, evaporator area and air flow, Qk, condenser area, Qh, COP_h, Carnot share, kWh/day, superheat, subcooling and the model rows. The only omission is the condenser air flow, which is trivial.
+- **Rotate:** now verified on index as well as dist (0° → 180° after two clicks).
+- **Dead buttons:** the button sweep ran at 1366 only. At 390 the same buttons were clicked through the CAD and section scripts, but not by the full sweep.
+
+### Defects still open
+
+| ID | Sev | Section | Steps to reproduce | Expected | Actual | Evidence |
+|---|---|---|---|---|---|---|
+| N6 | Major | Qualification print | 1. Open `#qualification` (Cold room, IQ).<br>2. In the first row, type the criterion "Thickness 100 mm and k 0.023 per datasheet DS-123", the result "Measured 100 mm, k 0.023 on certificate C-77", the verdict "Does not comply", the signer "A. Engineer (QA)" and a date.<br>3. Print to A4. | The printed protocol shows what was entered. | Every typed cell is cut at the column edge, because the printed inputs don't wrap. The PDF shows:<br>- "Thickness 100 mm and k 0.023 per da"<br>- "Measured 100 m"<br>- "A. Engineer"<br>- the verdict as "Does ⌄" (EN) or "غير" (AR)<br>- "Open" as "مفت" in AR.<br>The filled protocol can't be read on paper, and the verdict is unreadable. Same on index and dist, in EN and AR. | `/tmp/qa-out/c-qual-index-en.pdf` page 2 (`cq-2.png`) and `/tmp/qa-out/c-qual-index-ar.pdf` page 2 (`cqa-2.png`). `pdftotext` doesn't find the full strings. |
+| N5 | Major | Electrical import | 1. Calculate the cold room and refrigeration R1.<br>2. Open `#electrical` and click "Import cold room and refrigeration loads" (5 → 8 rows).<br>3. Switch language.<br>4. Click Import again. | "The imported loads are already in the schedule." | 3 more rows are added (8 → 11), named in the new language: "ضاغط التبريد (Sample A SA-10)", "مراوح المبخر (غرفة التبريد)" and "إنارة غرفة التبريد". The toast says "أُضيف 3 حمل…". The duplicate check appears to compare translated names, so the totals and transformer sizing silently double-count the imported loads. Clicking twice in the same language does not duplicate. | `t18-*.json` → `importAfterToggle`: 8→11 on index and dist, starting in EN or AR. |
+| N4 | Minor | Qualification print | Print a protocol with empty dates. | Blank date cells. | "mm/dd/yyyy" printed in every empty date cell. | `cq-2.png`, `cqa-2.png` |
+| N7 | Minor | Qualification basis, HVAC | 1. Calculate HVAC Example B with room height 0.<br>2. Open Qualification and choose HVAC. | A reason that fits HVAC. | "Air changes: — (the last run gave no value, e.g. the band was not reached)". "Band" belongs to BMS and means nothing for HVAC air changes; here the value is missing because no room height was entered. | `t18-index-en.json` → `n2hvac` |
+
+### Not tested in this pass
+
+- The full button sweep at 390 px (it ran at 1366 only).
+- The real print dialog.
+- Real iOS and Android devices.
+- The external GitHub link added to Home (`https://github.com/MomenFouad93/Utilities-App`, `target="_blank"`). It can't be opened without network access. The lead should confirm it opens, for example that the repository is public.

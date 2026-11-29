@@ -123,3 +123,10 @@ test('QA D18: a room warmer than outside is flagged, and a colder product does n
   assert.ok(r.warnings.some(w => w.key === 'coldroom.warn.roomWarmer'));
   assert.ok(!(r.warnings.some(w => w.key === 'coldroom.warn.productColder') && r.warnings.some(w => w.key === 'coldroom.warn.noProduct')));
 });
+
+test('QA N5: imported electrical rows carry a language-independent source tag', () => {
+  const e = src('js/modules/electrical.js');
+  for (const k of ['comp', 'fans', 'lights', 'defrost']) assert.ok(e.includes("src: 'link:" + k + "'"), k);
+  assert.ok(e.includes('have[x.src]'));
+  assert.ok(/src: r\.src \|\| null/.test(e), 'src is saved with the form');
+});

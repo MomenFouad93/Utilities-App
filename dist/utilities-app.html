@@ -180,6 +180,9 @@ select.input { direction: inherit; }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Text twins of table-cell controls, shown only on paper (see shell.js print mirrors). */
+.print-mirror { display: none; }
+
 /* ---------- print (Qualification protocol, refrigeration report, any section) ---------- */
 @media print {
   @page { size: A4; margin: 12mm; }
@@ -187,13 +190,16 @@ select.input { direction: inherit; }
   body, .main { background: #fff !important; color: #000 !important; padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .card { box-shadow: none !important; border: 1px solid #999 !important; break-inside: avoid; page-break-inside: avoid; }
   .table-wrap { overflow: visible !important; }
-  table { width: 100% !important; min-width: 0 !important; table-layout: auto; border-collapse: collapse; font-size: 9pt; }
-  td, th { min-width: 0 !important; white-space: normal !important; overflow-wrap: anywhere; border: 1px solid #bbb; padding: 3px 4px !important; }
+  table { width: 100% !important; min-width: 0 !important; table-layout: auto; border-collapse: collapse; font-size: 8.5pt; }
+  td, th { min-width: 0 !important; white-space: normal !important; overflow-wrap: break-word; border: 1px solid #bbb; padding: 2px 3px !important; }
   /* Headers, numbers, ids and units never break mid-word; only free text wraps. */
   th, td.mono, td.unit, .mono, .data-table td { white-space: nowrap !important; overflow-wrap: normal !important; }
   .data-table td.cell-text, .data-table td[style*="white-space:normal"] { white-space: normal !important; }
   .result-table.data-table th, .data-table th { width: auto !important; }
-  .print-empty { color: transparent !important; }
+  td input, td select, td textarea { display: none !important; }
+  td .print-mirror { display: inline !important; white-space: pre-wrap !important; overflow-wrap: break-word; word-break: normal; }
+  td input[type="date"] + .print-mirror { white-space: nowrap !important; }
+  .data-table td:not(.mono) { white-space: normal !important; }
   .input, input, textarea { border: none !important; background: transparent !important; padding: 0 !important; font-size: 9pt; color: #000 !important; }
   textarea { resize: none; }
   a { color: #000; text-decoration: none; }
@@ -6459,7 +6465,7 @@ select.input { direction: inherit; }
   function saveForm() {
     if (!form) return;
     UA.storage.set(FORM_KEY, {
-      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty }; }),
+      items: form.items.map(function (r) { return { name: r.name, kW_out: r.kW_out, eta: r.eta, PF: r.PF, DF: r.DF, qty: r.qty, src: r.src || null }; }),
       V_LL: form.V_LL, LF: form.LF, R_ohm_km: form.R_ohm_km, X_ohm_km: form.X_ohm_km, L_m: form.L_m, PF_target: form.PF_target
     });
   }
@@ -6472,10 +6478,10 @@ select.input { direction: inherit; }
     function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0; }
     var rows = [];
     var pComp = pos(rv.P_kW) ? rv.P_kW : (pos(cv.Pelec) ? cv.Pelec : null);
-    if (pComp) rows.push({ name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
-    if (pos(cv.fans_kW)) rows.push({ name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
-    if (pos(cv.lights_kW)) rows.push({ name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
-    if (pos(cv.defrost_kW)) rows.push({ name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
+    if (pComp) rows.push({ src: 'link:comp', name: T('electrical.imp.comp', { m: rv.model ? ' (' + rv.model + ')' : '' }), kW_out: round3(pComp), eta: 1, PF: 0.85, DF: 1, qty: 1 });
+    if (pos(cv.fans_kW)) rows.push({ src: 'link:fans', name: T('electrical.imp.fans'), kW_out: round3(cv.fans_kW), eta: 1, PF: 0.8, DF: 1, qty: 1 });
+    if (pos(cv.lights_kW)) rows.push({ src: 'link:lights', name: T('electrical.imp.lights'), kW_out: round3(cv.lights_kW), eta: 1, PF: 0.9, DF: 1, qty: 1 });
+    if (pos(cv.defrost_kW)) rows.push({ src: 'link:defrost', name: T('electrical.imp.defrost'), kW_out: round3(cv.defrost_kW), eta: 1, PF: 1, DF: 1, qty: 1 });
     return rows;
   }
   function round3(x) { return Math.round(x * 1000) / 1000; }
@@ -6485,7 +6491,8 @@ select.input { direction: inherit; }
     return {
       uid: uidSeq++,
       name: s.name === undefined || s.name === null ? '' : String(s.name),
-      kW_out: s.kW_out, eta: s.eta, PF: s.PF, DF: s.DF, qty: s.qty
+      kW_out: s.kW_out, eta: s.eta, PF: s.PF, DF: s.DF, qty: s.qty,
+      src: s.src || null      // 'link:comp' etc. for imported rows: language-independent duplicate check
     };
   }
   function formFrom(data) {
@@ -6728,9 +6735,12 @@ select.input { direction: inherit; }
           }), UA.button(T('electrical.import'), function () {
             var add = linkedRows();
             if (!add.length) { UA.toast(T('electrical.import.none')); return; }
+            // Duplicate check on the source tag, not the (translated) name.
+            var have = {};
             var names = {};
-            form.items.forEach(function (r) { names[r.name] = true; });
-            var fresh = add.filter(function (x) { return !names[x.name]; });
+            form.items.forEach(function (r) { if (r.src) have[r.src] = true; names[r.name] = true; });
+            // rows saved before source tags existed are matched by name
+            var fresh = add.filter(function (x) { return !have[x.src] && !names[x.name]; });
             if (!fresh.length) { UA.toast(T('electrical.import.same')); return; }
             form.items = form.items.concat(fresh.map(rowFrom));
             renderRows();
@@ -7983,7 +7993,7 @@ select.input { direction: inherit; }
     'qual.phase': 'المرحلة',
     'qual.basis': 'قيم التصميم من الأقسام الحسابية',
     'qual.basisMissing': 'لم تُحسب بعد. افتح القسم',
-    'qual.basisNull': '— (آخر حساب لم يُنتج قيمة، مثلاً النطاق لم يُبلغ)',
+    'qual.basisNull': '— (آخر حساب لم يُنتج قيمة لهذا البند: مدخل لازم غير موجود، أو في BMS لم يُبلغ النطاق)',
     'qual.test': 'الاختبار',
     'qual.criterion': 'معيار القبول (حسب الـ URS)',
     'qual.result': 'النتيجة الفعلية',
@@ -8010,7 +8020,7 @@ select.input { direction: inherit; }
     'qual.phase': 'Phase',
     'qual.basis': 'Design values from calc sections',
     'qual.basisMissing': 'Not calculated yet. Open section',
-    'qual.basisNull': '— (the last run gave no value, e.g. the band was not reached)',
+    'qual.basisNull': '— (the last run gave no value for this item: a required input was missing, or for BMS the band was not reached)',
     'qual.test': 'Test',
     'qual.criterion': 'Acceptance criterion (per URS)',
     'qual.result': 'Actual result',
@@ -8302,6 +8312,21 @@ select.input { direction: inherit; }
 
   // Smoke test: mounts each module and clicks every button/link (except data-selftest-skip).
   // Errors are written into #selftest-report, readable with `chrome --dump-dom`.
+  function mirrorText(c) {
+    if (c.tagName === 'SELECT') return c.selectedIndex >= 0 ? c.options[c.selectedIndex].text : '';
+    return c.value || '';
+  }
+  function mirrorOne(c) {
+    if (!c || !c.matches || !c.matches('td input, td select, td textarea')) return;
+    var m = c.nextSibling && c.nextSibling.classList && c.nextSibling.classList.contains('print-mirror') ? c.nextSibling : null;
+    if (!m) { m = document.createElement('span'); m.className = 'print-mirror'; c.parentNode.insertBefore(m, c.nextSibling); }
+    var t = mirrorText(c);
+    if (m.textContent !== t) m.textContent = t;
+  }
+  function syncMirrors(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('td input, td select, td textarea'), mirrorOne);
+  }
+
   function runSelfTest() {
     var report = $('#selftest-report');
     var lines = [];
@@ -8372,13 +8397,20 @@ select.input { direction: inherit; }
     document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     bindLangToggle();
     window.addEventListener('hashchange', render);
-    // Empty date fields would print the browser placeholder (mm/dd/yyyy); hide it on paper only.
-    window.addEventListener('beforeprint', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('input[type="date"]'), function (i) { if (!i.value) i.classList.add('print-empty'); });
-    });
-    window.addEventListener('afterprint', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('.print-empty'), function (i) { i.classList.remove('print-empty'); });
-    });
+    // Print mirrors: form controls inside table cells cannot wrap on paper, so each one gets a text twin
+    // (span.print-mirror) that print CSS shows instead. Kept live by input/change events and a DOM observer,
+    // so it also works for print-to-PDF without a beforeprint event. Empty dates print blank.
+    var app = $('#app');
+    var mirrorQueued = false;
+    function queueMirrors() {
+      if (mirrorQueued) return;
+      mirrorQueued = true;
+      setTimeout(function () { mirrorQueued = false; syncMirrors(app); }, 0);
+    }
+    if (window.MutationObserver) new MutationObserver(queueMirrors).observe(app, { childList: true, subtree: true });
+    document.addEventListener('input', function (e) { mirrorOne(e.target); }, true);
+    document.addEventListener('change', function (e) { mirrorOne(e.target); }, true);
+    window.addEventListener('beforeprint', function () { syncMirrors(app); });
     window.addEventListener('ua:lang', function () {
       document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     });

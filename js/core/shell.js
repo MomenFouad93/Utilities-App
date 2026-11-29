@@ -55,6 +55,21 @@
 
   // Smoke test: mounts each module and clicks every button/link (except data-selftest-skip).
   // Errors are written into #selftest-report, readable with `chrome --dump-dom`.
+  function mirrorText(c) {
+    if (c.tagName === 'SELECT') return c.selectedIndex >= 0 ? c.options[c.selectedIndex].text : '';
+    return c.value || '';
+  }
+  function mirrorOne(c) {
+    if (!c || !c.matches || !c.matches('td input, td select, td textarea')) return;
+    var m = c.nextSibling && c.nextSibling.classList && c.nextSibling.classList.contains('print-mirror') ? c.nextSibling : null;
+    if (!m) { m = document.createElement('span'); m.className = 'print-mirror'; c.parentNode.insertBefore(m, c.nextSibling); }
+    var t = mirrorText(c);
+    if (m.textContent !== t) m.textContent = t;
+  }
+  function syncMirrors(root) {
+    Array.prototype.forEach.call(root.querySelectorAll('td input, td select, td textarea'), mirrorOne);
+  }
+
   function runSelfTest() {
     var report = $('#selftest-report');
     var lines = [];
@@ -125,13 +140,20 @@
     document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     bindLangToggle();
     window.addEventListener('hashchange', render);
-    // Empty date fields would print the browser placeholder (mm/dd/yyyy); hide it on paper only.
-    window.addEventListener('beforeprint', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('input[type="date"]'), function (i) { if (!i.value) i.classList.add('print-empty'); });
-    });
-    window.addEventListener('afterprint', function () {
-      Array.prototype.forEach.call(document.querySelectorAll('.print-empty'), function (i) { i.classList.remove('print-empty'); });
-    });
+    // Print mirrors: form controls inside table cells cannot wrap on paper, so each one gets a text twin
+    // (span.print-mirror) that print CSS shows instead. Kept live by input/change events and a DOM observer,
+    // so it also works for print-to-PDF without a beforeprint event. Empty dates print blank.
+    var app = $('#app');
+    var mirrorQueued = false;
+    function queueMirrors() {
+      if (mirrorQueued) return;
+      mirrorQueued = true;
+      setTimeout(function () { mirrorQueued = false; syncMirrors(app); }, 0);
+    }
+    if (window.MutationObserver) new MutationObserver(queueMirrors).observe(app, { childList: true, subtree: true });
+    document.addEventListener('input', function (e) { mirrorOne(e.target); }, true);
+    document.addEventListener('change', function (e) { mirrorOne(e.target); }, true);
+    window.addEventListener('beforeprint', function () { syncMirrors(app); });
     window.addEventListener('ua:lang', function () {
       document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     });
