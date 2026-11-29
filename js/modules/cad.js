@@ -36,7 +36,7 @@
     ['break', 'BR'], ['join', 'J'], ['array', 'AR'], ['matchprop', 'MA'], ['block', 'B'], ['insert', 'I'], ['group', 'G'],
     ['ungroup', 'UG'], ['fit', 'Z'], ['zoomw', 'ZW']].forEach(function (t) { TOOL_INFO[t[0]] = ['cad.tool.' + t[0], t[1]]; });
   TOOL_INFO.dim = ['cad.tool.dimAligned', 'DIM'];
-  var SAVED_SET = ['layer', 'sides', 'offset', 'filletR', 'chamD', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
+  var SAVED_SET = ['layer', 'sides', 'offset', 'filletR', 'chamD', 'chamD2', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
     'arRows', 'arCols', 'arDx', 'arDy', 'arN', 'arAng', 'insScale', 'insRot', 'lastBlock'];
   var HATCH_PATS = ['SOLID', 'ANSI31', 'ANSI37', 'DOTS'];
   // Commands driven by points: the step machine in mountCad handles them.
@@ -202,7 +202,7 @@
     'cad.footprintNote': 'أبعاد تقريبية، استبدلها بأبعاد المورد (indicative footprint, replace with vendor dimensions)',
     'cad.armed': 'اضغط المكان لوضع: {name}',
     'cad.dropOutside': 'أفلت الرمز فوق منطقة الرسم',
-    'cad.hint.select': 'اضغط عنصراً لتحديده، واسحبه لنقله. اسحب مكاناً فارغاً لتحريك العرض.',
+    'cad.hint.select': 'اضغط لتحديد عنصر (Shift للإضافة). اسحب نافذة: من اليسار لليمين = ما بداخلها، ومن اليمين لليسار = ما تلمسه. اسحب عنصراً محدداً أو مقابضه الزرقاء لتعديله. العجلة للتكبير، واضغط العجلة واسحب للتحريك. على شاشة اللمس: اسحب مكاناً فارغاً لتحريك العرض.',
     'cad.hint.move': 'اضغط عنصراً ثم اضغط الوجهة، أو اسحبه مباشرة.',
     'cad.hint.moveBase': 'اضغط الوجهة للعنصر المحدد',
     'cad.hint.pan': 'اسحب لتحريك العرض.',
@@ -327,7 +327,7 @@
     'cad.footprintNote': 'indicative footprint, replace with vendor dimensions',
     'cad.armed': 'Tap the place for: {name}',
     'cad.dropOutside': 'Drop the symbol over the drawing area',
-    'cad.hint.select': 'Tap an item to select it, drag to move it. Drag empty space to pan.',
+    'cad.hint.select': 'Click to select (Shift adds). Drag a window: left to right = inside, right to left = crossing. Drag a selected object or its blue grips to edit. Wheel zooms, press the wheel and drag to pan. On a touch screen, drag empty space to pan.',
     'cad.hint.move': 'Tap an item, then tap the destination, or drag it.',
     'cad.hint.moveBase': 'Tap the destination for the selected item',
     'cad.hint.pan': 'Drag to pan.',
@@ -448,7 +448,7 @@
     'cad.status.layer': 'الطبقة: {l}',
     'cad.blk.none': 'لا توجد بلوكات. حدّد عناصر واستخدم «إنشاء بلوك» (B).', 'cad.blk.count': 'مستخدم {n} مرة · {k} عنصر',
     'cad.blk.delete': 'حذف البلوك', 'cad.blk.note': 'المقياس والدوران هنا يُطبَّقان على الإدراج الجديد. التفكيك (X) يحول البلوك لعناصره.',
-    'cad.set.filletR': 'نصف قطر التدوير', 'cad.set.chamD': 'مسافة الشطف', 'cad.set.polarInc': 'زاوية التتبع',
+    'cad.set.filletR': 'نصف قطر التدوير', 'cad.set.chamD': 'مسافة الشطف', 'cad.set.chamD2': 'مسافة الشطف الثانية', 'cad.set.polarInc': 'زاوية التتبع',
     'cad.set.hatchPat': 'نمط التهشير', 'cad.set.hatchScale': 'مقياس التهشير', 'cad.set.hatchAng': 'زاوية التهشير',
     'cad.set.arrayH': 'المصفوفة', 'cad.set.arRows': 'صفوف', 'cad.set.arCols': 'أعمدة', 'cad.set.arDx': 'مسافة الأعمدة', 'cad.set.arDy': 'مسافة الصفوف',
     'cad.set.arN': 'عدد العناصر (دائرية)', 'cad.set.arAng': 'زاوية الملء', 'cad.set.archH': 'جدران وأبواب', 'cad.set.insScale': 'مقياس الإدراج', 'cad.set.insRot': 'زاوية الإدراج',
@@ -459,7 +459,7 @@
     'cad.p.extend': 'اضغط قرب طرف الخط أو القوس المراد مدّه لأقرب حد.',
     'cad.p.fillet1': 'اختر الخط الأول (نصف القطر الحالي {r}). اكتب R لتغييره.', 'cad.p.cham1': 'اختر الخط الأول (مسافة الشطف {r}). اكتب D لتغييرها.',
     'cad.p.corner2': 'الركن المقابل: اضغط أو اكتب @عرض,ارتفاع (مثلاً @4000,3000).',
-    'cad.p.line2': 'اختر الخط الثاني.',
+    'cad.p.line2': 'اختر الخط الثاني.', 'cad.p.chamD2': 'مسافة الشطف الثانية <{v}>:',
     'cad.p.filletR': 'اكتب نصف قطر التدوير (0 = ركن حاد):', 'cad.p.chamD': 'اكتب مسافة الشطف:',
     'cad.p.break1': 'اختر العنصر عند نقطة الكسر الأولى.', 'cad.p.break2': 'النقطة الثانية (Enter = كسر في نفس النقطة).',
     'cad.p.str1': 'المط: الركن الأول لنافذة التقاطع.', 'cad.p.str2': 'الركن الثاني (الرؤوس داخل النافذة هي اللي هتتحرك).',
@@ -523,7 +523,7 @@
     'cad.status.layer': 'Layer: {l}',
     'cad.blk.none': 'No blocks yet. Select objects and use Create block (B).', 'cad.blk.count': 'used {n} times · {k} objects',
     'cad.blk.delete': 'Delete block', 'cad.blk.note': 'Scale and rotation here apply to new inserts. Explode (X) turns an insert back into objects.',
-    'cad.set.filletR': 'Fillet radius', 'cad.set.chamD': 'Chamfer distance', 'cad.set.polarInc': 'Polar angle',
+    'cad.set.filletR': 'Fillet radius', 'cad.set.chamD': 'Chamfer distance', 'cad.set.chamD2': 'Second chamfer distance', 'cad.set.polarInc': 'Polar angle',
     'cad.set.hatchPat': 'Hatch pattern', 'cad.set.hatchScale': 'Hatch scale', 'cad.set.hatchAng': 'Hatch angle',
     'cad.set.arrayH': 'Array', 'cad.set.arRows': 'Rows', 'cad.set.arCols': 'Columns', 'cad.set.arDx': 'Column spacing', 'cad.set.arDy': 'Row spacing',
     'cad.set.arN': 'Items (polar)', 'cad.set.arAng': 'Angle to fill', 'cad.set.archH': 'Walls and doors', 'cad.set.insScale': 'Insert scale', 'cad.set.insRot': 'Insert angle',
@@ -533,7 +533,7 @@
     'cad.p.mtext': 'Click where the text goes, then type.', 'cad.p.hatch': 'Click inside a closed shape (or on its edge) to hatch it with {pat}. Enter to finish.',
     'cad.p.extend': 'Click near the end of the line or arc to extend to the nearest boundary.',
     'cad.p.fillet1': 'Select the first line (radius {r}). Type R to change it.', 'cad.p.cham1': 'Select the first line (distance {r}). Type D to change it.',
-    'cad.p.line2': 'Select the second line.',
+    'cad.p.line2': 'Select the second line.', 'cad.p.chamD2': 'Second chamfer distance <{v}>:',
     'cad.p.filletR': 'Type the fillet radius (0 = sharp corner):', 'cad.p.chamD': 'Type the chamfer distance:',
     'cad.p.break1': 'Select the object at the first break point.', 'cad.p.break2': 'Second break point (Enter = break at the same point).',
     'cad.p.str1': 'Stretch: first corner of the crossing window.', 'cad.p.str2': 'Other corner (points inside the window move).',
@@ -653,7 +653,7 @@
       view: { x: DEFAULT_VIEW.x, y: DEFAULT_VIEW.y, w: DEFAULT_VIEW.w, h: DEFAULT_VIEW.h },
       justDragged: false,
       set: { t: 200, doorW: 900, winW: 1200, text: 'Text', textH: 3, sides: 6, offset: 500, layer: 'draft',
-        filletR: 0, chamD: 100, polarInc: 15, hatchPat: 'ANSI31', hatchScale: 1, hatchAng: 0,
+        filletR: 0, chamD: 100, chamD2: 100, polarInc: 15, hatchPat: 'ANSI31', hatchScale: 1, hatchAng: 0,
         arRows: 2, arCols: 3, arDx: 1000, arDy: 1000, arN: 6, arAng: 360, insScale: 1, insRot: 0, lastBlock: null },
       clip: null, hotGrip: null, gripDrag: null, dragMove: null, polarHit: null, R: null,
       cmd: null,           // current AutoCAD-style command (see the command engine below)
@@ -682,14 +682,26 @@
 
     // every document change goes through here, so undo covers all of them
     // merge: fold this change into the current undo step (one undo per finished command, SPEC 8.2)
+    // merge folds the change into the undo step this command opened. It is only allowed while that step is still the
+    // last one: after an undo, redo or another command's change, a merge becomes a new step (no earlier work is lost).
     function apply(next, merge) {
       if (!next || next === present()) return false;
-      if (merge && st.hist.past.length) st.hist = { present: next, past: st.hist.past, future: [], limit: st.hist.limit };
+      var open = st.openStep;
+      var canMerge = merge && open && open.cmd === st.cmd && open.len === st.hist.past.length && open.doc === st.hist.present;
+      if (canMerge) st.hist = { present: next, past: st.hist.past, future: [], limit: st.hist.limit };
       else st.hist = M.commit(st.hist, next);
-      st.sel = st.sel.filter(function (id) { return !!M.findEntity(present(), id); });
+      st.openStep = { cmd: st.cmd, len: st.hist.past.length, doc: st.hist.present };
+      st.stickyWarn = null;
+      selFilter();
       persist();
       renderAll();
       return true;
+    }
+    // the selection keeps only objects that exist and are on a visible, unlocked layer
+    function selFilter() {
+      var d = present();
+      st.sel = st.sel.filter(function (id) { var e = M.findEntity(d, id); return !!e && M.isSelectable(d, e); });
+      if (st.hotGrip && st.sel.indexOf(st.hotGrip.id) < 0) st.hotGrip = null;
     }
     function addEnt(ent) {
       var r = M.addEntity(present(), ent);
@@ -789,10 +801,23 @@
           }
         });
       }
-      for (var j = 0; j < (adds || []).length; j++) {
-        var r = M.addEntity(doc, adds[j]);
-        if (r.errors && r.errors.length) { UA.toast(UA.t(r.errors[0].key, r.errors[0].vars)); continue; }
-        doc = r.doc; ids.push(r.id);
+      // new objects: validated, added in one pass (one copy of the drawing), never inside the source's group
+      if (adds && adds.length) {
+        if (doc === present()) doc = M.cloneDoc(doc);
+        var firstErr = null;
+        adds.forEach(function (a0) {
+          var e = JSON.parse(JSON.stringify(a0));
+          delete e.id; delete e.group;
+          e.layer = e.layer || M.defaultLayer(e);
+          var errs = M.entityErrors(e, doc.layers, doc.blocks || {});
+          if (errs.length) { firstErr = firstErr || errs[0]; return; }
+          if (e.type === 'sym' && e.rot === undefined) e.rot = 0;
+          if (e.type === 'insert') { if (e.scale === undefined) e.scale = 1; if (e.rot === undefined) e.rot = 0; }
+          e.id = doc.nextId++;
+          doc.entities.push(e);
+          ids.push(e.id);
+        });
+        if (firstErr) UA.toast(UA.t(firstErr.key, firstErr.vars));
       }
       apply(doc, merge);
       return ids;
@@ -904,6 +929,7 @@
     }
 
     function cancelCmd(quiet) {
+      if (st.cmd && CT[st.cmd.name] && !CT[st.cmd.name].sel && st.cmd.step !== 'select') { st.sel = []; renderSelection(); }
       var had = !!(st.cmd && (st.cmd.pts.length || st.cmd.base || st.cmd.step !== newCmd(st.cmd.name).step));
       st.box = null; st.sketch = null;
       if (st.cmd) st.cmd = newCmd(st.cmd.name);
@@ -966,6 +992,7 @@
         if (!c.data.added.length && c.data.inStep && st.hist.past.length) {
           // the command's step held only this segment: remove the step itself
           st.hist = { present: st.hist.past[st.hist.past.length - 1], past: st.hist.past.slice(0, -1), future: [], limit: st.hist.limit };
+          st.openStep = null;
           c.data.inStep = false;
           st.sel = [];
           persist(); renderAll();
@@ -1072,6 +1099,7 @@
 
     // move / copy / rotate / mirror / scale of the selection, as one undo step
     function transformSel(kind, a, b, value, copy) {
+      selFilter();
       var op = D.transformOp(kind, a, b, value);
       if (!op) return;
       var doc = present();
@@ -1343,6 +1371,16 @@
       if (!R) return;
       var g = R.gSel, doc = present(), px = pxToMm(), pad = px * 6, h = px * 4;
       R.clear(g);
+      if (st.sel.length > 300) {
+        var all = null;
+        st.sel.forEach(function (id) {
+          var e0 = M.findEntity(doc, id), b0 = e0 ? M.entityBounds(doc, e0) : null;
+          if (b0) all = all ? { minX: Math.min(all.minX, b0.minX), minY: Math.min(all.minY, b0.minY), maxX: Math.max(all.maxX, b0.maxX), maxY: Math.max(all.maxY, b0.maxY) } : b0;
+        });
+        if (all) g.appendChild(svgNode('rect', { x: all.minX - pad, y: all.minY - pad, width: all.maxX - all.minX + 2 * pad, height: all.maxY - all.minY + 2 * pad,
+          fill: 'rgba(11,110,105,0.04)', stroke: '#0b6e69', 'stroke-width': 1.2, 'stroke-dasharray': '4 3', 'vector-effect': 'non-scaling-stroke' }));
+        return;
+      }
       st.sel.forEach(function (id, i) {
         var e = M.findEntity(doc, id);
         var bb = e ? M.entityBounds(doc, e) : null;
@@ -1364,10 +1402,12 @@
       if (rafOv) return;
       rafOv = requestAnimationFrame(function () { rafOv = 0; renderOverlay(); renderHint(); });
     }
-    function viewChanged() {
+    // pan: only the viewBox moves (selection marks are in model units); zoom: marks are rebuilt at the new pixel size
+    function viewChanged(panOnly) {
       if (!st.R) return;
       st.R.setView(st.view, present().grid);
-      renderSelLayer(); renderOverlay();
+      if (!panOnly) renderSelLayer();
+      renderOverlay();
     }
     function renderCanvas() {
       if (!st.R) return;
@@ -1536,7 +1576,7 @@
       var svgText = M.sheetToSvg(sheet).replace(/^<\?xml[^>]*\?>\s*/, '');
       st.sheetBox.innerHTML = svgText;
       st.warnBox.innerHTML = '';
-      var list = msgs(sheet.warnings);
+      var list = msgs(sheet.warnings).concat(st.stickyWarn || []);
       if (list.length) st.warnBox.appendChild(UA.warnings(list, 'warn'));
     }
 
@@ -1608,7 +1648,8 @@
       st.refresh.forEach(function (f) { f(doc); });
       renderSelection();
       renderCanvas();
-      renderSheet();
+      clearTimeout(st.sheetTimer);
+      st.sheetTimer = setTimeout(renderSheet, 350);
       renderScaleLine();
       renderStatusLayer();
       renderHint();
@@ -1618,6 +1659,7 @@
     function doUndo() {
       if (!st.hist.past.length) { UA.toast(UA.t('cad.nothingUndo')); return; }
       st.hist = M.undo(st.hist);
+      st.openStep = null;
       st.sel = [];
       persist();
       renderAll();
@@ -1625,11 +1667,13 @@
     function doRedo() {
       if (!st.hist.future.length) { UA.toast(UA.t('cad.nothingRedo')); return; }
       st.hist = M.redo(st.hist);
+      st.openStep = null;
       st.sel = [];
       persist();
       renderAll();
     }
     function doDeleteSel() {
+      selFilter();
       if (!st.sel.length) { UA.toast(UA.t('cad.nothingSelected')); return; }
       apply(M.deleteEntities(present(), st.sel));
     }
@@ -1660,7 +1704,10 @@
       UA.download(fileBase(present()) + '-project.json', M.serialize(present()), 'application/json');
       UA.toast(UA.t('cad.exported', { name: 'JSON' }));
     }
+    // messages from the last action (export, import); they stay until the next change to the drawing
     function showWarnings(list) {
+      st.stickyWarn = list.slice();
+      list.forEach(function (m) { log('! ' + m); });
       st.warnBox.innerHTML = '';
       if (list.length) st.warnBox.appendChild(UA.warnings(list, 'warn'));
     }
@@ -1796,6 +1843,12 @@
         renderSelection(); renderCanvas(); renderHint();
         return;
       }
+      // mouse on an object that is not selected: a click selects it, a drag opens a selection window (as in AutoCAD);
+      // dragging an object that is already selected moves it. Touch keeps press-and-drag to move.
+      if (st.downAt.mouse && !ev.shiftKey && st.sel.indexOf(hit) < 0) {
+        st.drag = { mode: 'box', a: p.raw, ax: ev.clientX, tapHit: hit };
+        return;
+      }
       if (ev.shiftKey) {
         st.sel = toggleSel(hit);
       } else if (st.sel.indexOf(hit) < 0) {
@@ -1814,7 +1867,7 @@
       if (d && d.mode === 'pan') {
         st.view.x = d.vx - (ev.clientX - d.cx) / d.s;
         st.view.y = d.vy - (ev.clientY - d.cy) / d.s;
-        viewChanged();
+        viewChanged(true);
         return;
       }
       if (d && d.mode === 'sketch') {
@@ -1854,6 +1907,8 @@
         if (box && down && down.moved) {
           var ids = M.expandSelection(present(), D.entitiesInBox(present(), box.a, box.b, box.crossing));
           st.sel = ev.shiftKey || st.cmd ? st.sel.concat(ids.filter(function (id) { return st.sel.indexOf(id) < 0; })) : ids;
+        } else if (d.tapHit !== undefined) {
+          st.sel = M.expandSelection(present(), [d.tapHit]);
         } else if (!st.cmd && !ev.shiftKey) {
           st.sel = [];
         }
@@ -2066,7 +2121,21 @@
       'aria-label': UA.t('cad.cmd.label') });
     st.cmdMsg = UA.h('div', { class: 'cad-cmd-msg mono' });
     function submitCmd() { var v = st.cmdInput.value; st.cmdInput.value = ''; feedText(v); }
+    // Ctrl+Z/Y/A/C/V and Delete: the same on the canvas and in an empty command line (focus moves there as you type)
+    function shortcut(ev) {
+      var k = (ev.code || '').replace('Key', '');
+      if (k === 'Z' || ev.key === 'z' || ev.key === 'Z') { ev.preventDefault(); doUndo(); return true; }
+      if (k === 'Y' || ev.key === 'y' || ev.key === 'Y') { ev.preventDefault(); doRedo(); return true; }
+      if (k === 'C') { ev.preventDefault(); copyClip(); return true; }
+      if (k === 'V') { ev.preventDefault(); if (!st.clip) UA.toast(UA.t('cad.err.clipEmpty')); else setTool('paste'); return true; }
+      if (k === 'A') { ev.preventDefault(); selectAll(); return true; }
+      return false;
+    }
     st.cmdInput.addEventListener('keydown', function (ev) {
+      if (st.cmdInput.value === '') {
+        if (ev.ctrlKey || ev.metaKey) { if (shortcut(ev)) { ev.stopPropagation(); return; } }
+        else if (ev.key === 'Delete' && st.sel.length && !st.cmd) { ev.preventDefault(); ev.stopPropagation(); doDeleteSel(); return; }
+      }
       var tdef = st.cmd && CT[st.cmd.name];
       var spaceIsText = tdef && tdef.rawText && tdef.rawText(st.cmd);
       if (ev.key === 'Enter' || (ev.key === ' ' && !ev.isComposing && !spaceIsText)) { ev.preventDefault(); ev.stopPropagation(); submitCmd(); }
@@ -2127,6 +2196,18 @@
       setTimeout(function () { viewChanged(); }, 30);
     }
 
+    // keep the view's shape equal to the canvas shape (window resize, focus mode, palettes folding)
+    if (window.ResizeObserver) {
+      var lastAsp = 0;
+      new ResizeObserver(function () {
+        var asp = svgAspect();
+        if (!asp || Math.abs(asp - lastAsp) < 1e-3) return;
+        lastAsp = asp;
+        var v = st.view, cy = v.y + v.h / 2;
+        v.h = v.w / asp; v.y = cy - v.h / 2;
+        viewChanged();
+      }).observe(st.svg);
+    }
     st.svg.addEventListener('pointerdown', onDown);
     st.svg.addEventListener('pointermove', onMove);
     st.svg.addEventListener('pointerup', onUp);
@@ -2165,19 +2246,12 @@
       var inField = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT' || tg.isContentEditable);
       if (FKEYS[ev.key]) return;   // page-level handler
       if (inField || tg === st.cmdInput) return;
-      var k = (ev.code || '').replace('Key', '');
-      if (ev.ctrlKey || ev.metaKey) {
-        if (k === 'Z' || ev.key === 'z' || ev.key === 'Z') { ev.preventDefault(); doUndo(); return; }
-        if (k === 'Y' || ev.key === 'y' || ev.key === 'Y') { ev.preventDefault(); doRedo(); return; }
-        if (k === 'C') { ev.preventDefault(); copyClip(); return; }
-        if (k === 'V') { if (!st.clip) { UA.toast(UA.t('cad.err.clipEmpty')); return; } ev.preventDefault(); setTool('paste'); return; }
-        if (k === 'A') { ev.preventDefault(); selectAll(); return; }
-        return;
-      }
+      if (ev.ctrlKey || ev.metaKey) { shortcut(ev); return; }
       if (ev.altKey) return;
       if (ev.key === 'Escape') {
         ev.preventDefault(); st.sym = null; closeTextEditor();
         if (st.hotGrip) { st.hotGrip = null; renderCanvas(); return; }
+        if (st.tool === 'select' && !st.cmd && !st.sel.length && document.body.classList.contains('cad-focus')) { toggleFocus(); return; }
         if (st.tool === 'sym') setTool('select'); else cancelCmd();
         return;
       }
@@ -2244,6 +2318,7 @@
         grid,
         UA.h('div', { class: 'grid-2' }, nf('sides', 'cad.set.sides', '', { int: true, min: 3, max: 64 }), nf('offset', 'cad.set.offset', 'mm')),
         UA.h('div', { class: 'grid-2' }, nf('filletR', 'cad.set.filletR', 'mm'), nf('chamD', 'cad.set.chamD', 'mm')),
+        UA.h('div', { class: 'grid-2' }, nf('chamD2', 'cad.set.chamD2', 'mm'), UA.h('span')),
         UA.h('div', { class: 'grid-2' }, nf('polarInc', 'cad.set.polarInc', '°'), nf('textH', 'cad.set.textH', 'mm')),
         hatchSel,
         UA.h('div', { class: 'grid-2' }, nf('hatchScale', 'cad.set.hatchScale', ''), nf('hatchAng', 'cad.set.hatchAng', '°')),

@@ -104,16 +104,20 @@
       aliases: kind === 'fillet' ? ['F', 'FILLET'] : ['CHA', 'CHAMFER'],
       prompt: function (c, ctx) {
         if (c.step === 'radius') return [kind === 'fillet' ? 'cad.p.filletR' : 'cad.p.chamD'];
+        if (c.step === 'd2') return ['cad.p.chamD2', { v: ctx.set.chamD }];
         return [c.data.a ? 'cad.p.line2' : (kind === 'fillet' ? 'cad.p.fillet1' : 'cad.p.cham1'),
-          { r: kind === 'fillet' ? ctx.set.filletR : ctx.set.chamD }];
+          { r: kind === 'fillet' ? ctx.set.filletR : ctx.set.chamD + (ctx.set.chamD2 !== ctx.set.chamD ? ' / ' + ctx.set.chamD2 : '') }];
       },
       word: function (c, ctx, w) { if (w === 'R' || w === 'D') { c.step = 'radius'; return true; } return false; },
       value: function (c, ctx, v) {
         if (!(v >= 0)) { ctx.err('cad.err.radius'); return true; }
-        if (kind === 'fillet') ctx.set.filletR = v; else ctx.set.chamD = v;
-        ctx.saveSet(); c.step = 'first';
+        if (kind === 'fillet') { ctx.set.filletR = v; c.step = 'first'; }
+        else if (c.step === 'd2') { ctx.set.chamD2 = v; c.step = 'first'; }
+        else { ctx.set.chamD = v; ctx.set.chamD2 = v; c.step = 'd2'; }   // second distance defaults to the first
+        ctx.saveSet();
         return true;
       },
+      enter: function (c) { if (c.step === 'd2' || c.step === 'radius') { c.step = 'first'; return true; } return false; },
       point: function (c, ctx, p) {
         var id = pick(ctx, p, LINES); if (id === null) return;
         var raw = pt(p.raw || p);
@@ -121,7 +125,7 @@
         if (id === c.data.a.id) { ctx.err('cad.err.filletSame'); return; }
         var l1 = ent(ctx, c.data.a.id), l2 = ent(ctx, id);
         var r = kind === 'fillet' ? D().filletLines(l1, l2, c.data.a.p, raw, ctx.set.filletR)
-          : D().chamferLines(l1, l2, c.data.a.p, raw, ctx.set.chamD, ctx.set.chamD);
+          : D().chamferLines(l1, l2, c.data.a.p, raw, ctx.set.chamD, ctx.set.chamD2 === undefined ? ctx.set.chamD : ctx.set.chamD2);
         c.data.a = null; ctx.setSel([]);
         if (r.err) { ctx.err(r.err); return; }
         ctx.edit([l1.id, l2.id], r.ents);
@@ -251,11 +255,7 @@
       var id = pick(ctx, p); if (id === null) return;
       var e = ent(ctx, id);
       if (!c.data.src) { c.data.src = { layer: e.layer, color: e.color, linetype: e.linetype, lw: e.lw, h: e.h }; ctx.setSel([id]); return; }
-      var s = c.data.src, n = Object.assign({}, e, { layer: s.layer });
-      ['color', 'linetype', 'lw'].forEach(function (k) { if (s[k] === undefined) delete n[k]; else n[k] = s[k]; });
-      if (e.type === 'text' && s.h) n.h = s.h;
-      var rep = {}; rep[String(id)] = n;
-      // keep the layer: edit() keeps it, so apply through updateEntity
+      var s = c.data.src;
       ctx.apply(M().updateEntity(ctx.doc(), id, (function () { var u = { layer: s.layer }; ['color', 'linetype', 'lw'].forEach(function (k) { u[k] = s[k]; }); if (e.type === 'text' && s.h) u.h = s.h; return u; })()), c.data.n > 0);
       c.data.n = (c.data.n || 0) + 1;
     }
@@ -468,9 +468,9 @@
     point: function (c, ctx, p) {
       if (c.data.obj) {
         var id = pick(ctx, p); if (id === null) return;
-        var e = ent(ctx, id), a = D().areaOf(e), b = D().boundaryOf(e);
-        if (a === null) { ctx.err('cad.err.areaObj'); return; }
-        ctx.log(UA.t('cad.msg.area', { a: UA.fmt(Math.abs(a) / 1e6, 3), p: UA.fmt(perim(b, true) / 1000, 3) }));
+        var e = ent(ctx, id), a = D().areaOf(e);
+        if (a === null || a === undefined) { ctx.err('cad.err.areaObj'); return; }
+        ctx.log(UA.t('cad.msg.area', { a: UA.fmt(Math.abs(a) / 1e6, 3), p: UA.fmt(D().perimeterOf(e) / 1000, 3) }));
         return;
       }
       c.pts.push(pt(p));

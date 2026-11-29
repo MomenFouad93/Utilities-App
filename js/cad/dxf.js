@@ -72,6 +72,29 @@
       g(0, 'SOLID'); common(layer, e);
       [[10, 20, a], [11, 21, b], [12, 22, c], [13, 23, c]].forEach(function (k) { g(k[0], f(k[2][0])); g(k[1], f(-k[2][1])); });
     }
+    // triangles of a simple polygon (ear clipping), for filled non-convex hatches
+    function earClip(pts0) {
+      var pts = pts0.slice(), area = 0, tris = [];
+      for (var i = 0; i < pts.length; i++) { var j = (i + 1) % pts.length; area += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1]; }
+      if (area < 0) pts.reverse();
+      var cross = function (a, b, c) { return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); };
+      var inside = function (p, a, b, c) { return cross(a, b, p) >= -1e-9 && cross(b, c, p) >= -1e-9 && cross(c, a, p) >= -1e-9; };
+      var guard = 0;
+      while (pts.length > 3 && guard++ < 10000) {
+        var found = false;
+        for (var k = 0; k < pts.length; k++) {
+          var a = pts[(k + pts.length - 1) % pts.length], b = pts[k], c = pts[(k + 1) % pts.length];
+          if (cross(a, b, c) <= 1e-9) continue;
+          var ear = true;
+          for (var m = 0; m < pts.length && ear; m++) { var q = pts[m]; if (q !== a && q !== b && q !== c && inside(q, a, b, c)) ear = false; }
+          if (!ear) continue;
+          tris.push([a, b, c]); pts.splice(k, 1); found = true; break;
+        }
+        if (!found) break;
+      }
+      if (pts.length === 3) tris.push([pts[0], pts[1], pts[2]]);
+      return tris;
+    }
     function isConvex(pts) {
       var sign = 0;
       for (var i = 0; i < pts.length; i++) {
@@ -85,8 +108,10 @@
     function prims(layer, e, list) {
       list.forEach(function (p) {
         if (p.k === 'poly') {
-          if (p.solid && p.pts.length >= 3 && isConvex(p.pts)) {
-            for (var i = 1; i + 1 < p.pts.length; i++) solidTri(layer, e, p.pts[0], p.pts[i], p.pts[i + 1]);
+          if (p.solid && p.pts.length >= 3) {
+            if (isConvex(p.pts)) { for (var i = 1; i + 1 < p.pts.length; i++) solidTri(layer, e, p.pts[0], p.pts[i], p.pts[i + 1]); }
+            else earClip(p.pts).forEach(function (t) { solidTri(layer, e, t[0], t[1], t[2]); });
+            poly(layer, e, p.pts, true);
           } else if (p.pts.length === 2) line(layer, e, p.pts[0], p.pts[1]);
           else poly(layer, e, p.pts, !!p.closed);
         } else if (p.k === 'circle') {
@@ -109,7 +134,7 @@
         String(e.text).split('\n').forEach(function (ln, i) { text(lay, e, e.x, e.y + i * h * 1.45 * n, ln, h, 'left'); });
       } else if (e.type === 'insert') {
         g(0, 'INSERT'); common(lay, e); g(2, enc(dxfName(e.block))); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
-        g(41, f(e.scale || 1)); g(42, f(e.scale || 1)); g(50, f(norm360(-(e.rot || 0))));
+        g(41, f(e.scale || 1)); g(42, f((e.flip ? -1 : 1) * (e.scale || 1))); g(50, f(norm360(-(e.rot || 0))));
       } else prims(lay, e, M().primitives(doc, e));   // wall, dims, leader, hatch, symbols
     }
 
@@ -151,11 +176,7 @@
     });
     g(0, 'ENDSEC');
     g(0, 'SECTION'); g(2, 'ENTITIES');
-    doc.entities.forEach(function (e) {
-      var L = doc.layers[e.layer];
-      if (L && !L.visible) return;
-      entity(e);
-    });
+    doc.entities.forEach(entity);   // objects on a layer that is off are kept; the layer is written as off
     g(0, 'ENDSEC');
     g(0, 'EOF');
     return out.join('\r\n') + '\r\n';
@@ -228,6 +249,9 @@
           else if (c === 1) d.text = v; else if (c === 3) d.text3 = (d.text3 || '') + v;
           else if (c === 2) d.name = v; else if (c === 8) d.layer = v; else if (c === 62) d.color = Number(v);
           else if (c === 6) d.ltype = v; else if (c === 70) d.flags = Number(v);
+          else if (c === 67) d.paper = Number(v) === 1;
+          else if (c === 230) d.ez = Number(v);
+          else if (c === 43) d.s43 = Number(v);
           j++;
         }
         if (type === 'POLYLINE') {
@@ -251,6 +275,20 @@
     }
 
     function convert(d) {
+      if (d.paper) { report.paper = (report.paper || 0) + 1; return null; }   // paper-space objects are not model geometry
+      // extrusion (0,0,-1): the object is mirrored in X (AutoCAD writes mirrored circles, arcs and text this way)
+      if (d.ez !== undefined && d.ez < 0 && d.type !== 'LINE' && d.type !== 'LWPOLYLINE_NOEXT') {
+        if (d.x !== undefined) d.x = -d.x;
+        if (d.type === 'LWPOLYLINE' || d.type === 'POLYLINE') { d.vx = d.vx.map(function (q) { return [-q[0], q[1]]; }); d.bulge = d.bulge.map(function (b) { return -b; }); }
+        if (d.type === 'ARC') { var s0 = d.a50, e0 = d.a51; d.a50 = 180 - e0; d.a51 = 180 - s0; }
+        if (d.type === 'INSERT') { d.a50 = 180 - (d.a50 || 0); d.b42 = -(d.b42 === undefined ? (d.s41 || 1) : d.b42); }
+        if (d.type === 'ELLIPSE') {
+          d.x2 = -d.x2;
+          var s1 = Number.isFinite(d.s41) ? d.s41 : 0, e1 = Number.isFinite(d.b42) ? d.b42 : s1 + Math.PI * 2;
+          d.s41 = Math.PI - e1; d.b42 = Math.PI - s1;
+        }
+        if (d.type === 'TEXT' || d.type === 'MTEXT') { /* position mirrored above; the text itself stays readable */ }
+      }
       var lay = layerId(d.layer);
       var base = { layer: lay };
       if (d.color && d.color !== 256 && d.color !== 0) base.color = aciToHex(d.color);
@@ -274,17 +312,15 @@
       }
       if (t === 'ELLIPSE') {
         var mx = d.x2 * F, my = d.y2 * F, rx = Math.hypot(mx, my), ry = rx * (d.r || 1);
-        var p0 = d.s41 === undefined ? 0 : d.s41, p1 = d.a50 === undefined ? (d.a51 || Math.PI * 2) : (d.a51 || Math.PI * 2);
-        var startP = Number.isFinite(d.s41) ? d.s41 : 0;
+        var startP = Number.isFinite(d.s41) ? d.s41 : 0, endP = Number.isFinite(d.b42) ? d.b42 : startP + Math.PI * 2;
+        if (endP <= startP + 1e-9) endP += Math.PI * 2;   // a partial ellipse may run through parameter 0
         count(t);
         var rotUser = Math.atan2(my, mx) * 180 / Math.PI;
-        var full = Math.abs(((d.b42 === undefined ? Math.PI * 2 : d.b42) - startP) - Math.PI * 2) < 1e-6 || d.b42 === undefined;
-        void p0; void p1;
-        if (full) return Object.assign(base, { type: 'ellipse', cx: X(d.x), cy: Y(d.y), rx: rx, ry: ry, rot: norm360(-rotUser) });
-        var ptsE = [], end = d.b42, steps = 48;
+        if (Math.abs(endP - startP - Math.PI * 2) < 1e-6) return Object.assign(base, { type: 'ellipse', cx: X(d.x), cy: Y(d.y), rx: rx, ry: ry, rot: norm360(-rotUser) });
+        var ptsE = [], steps = Math.max(8, Math.ceil((endP - startP) / (Math.PI * 2) * 72));
+        var cr = Math.cos(rotUser * Math.PI / 180), sr = Math.sin(rotUser * Math.PI / 180);
         for (var k = 0; k <= steps; k++) {
-          var u = startP + (end - startP) * k / steps, ex = rx * Math.cos(u), ey = ry * Math.sin(u);
-          var cr = Math.cos(rotUser * Math.PI / 180), sr = Math.sin(rotUser * Math.PI / 180);
+          var u = startP + (endP - startP) * k / steps, ex = rx * Math.cos(u), ey = ry * Math.sin(u);
           ptsE.push([X(d.x) + ex * cr - ey * sr, Y(d.y) - (ex * sr + ey * cr)]);
         }
         return Object.assign(base, { type: 'pline', pts: ptsE, closed: false });
@@ -306,7 +342,13 @@
       if (t === 'INSERT') {
         if (!blocks[d.name]) { report.unknown['INSERT (missing block)'] = (report.unknown['INSERT (missing block)'] || 0) + 1; return null; }
         count(t);
-        return Object.assign(base, { type: 'insert', block: d.name, x: X(d.x), y: Y(d.y), scale: Math.abs(d.s41 || 1), rot: norm360(-(d.a50 || 0)) });
+        // DXF scale (sx, sy): a negative pair is a 180 degree turn; one negative sign is a mirror (flip of local y)
+        var sx = d.s41 === undefined ? 1 : d.s41, sy = d.b42 === undefined ? sx : d.b42, rotD = d.a50 || 0;
+        if (Math.abs(Math.abs(sx) - Math.abs(sy)) > 1e-6 * Math.max(1, Math.abs(sx))) report.nonUniform = (report.nonUniform || 0) + 1;
+        if (sx < 0) { rotD += 180; sx = -sx; sy = -sy; }
+        var ins = Object.assign(base, { type: 'insert', block: d.name, x: X(d.x), y: Y(d.y), scale: Math.abs(sx) || 1, rot: norm360(-rotD) });
+        if (sy < 0) ins.flip = true;
+        return ins;
       }
       report.unknown[t] = (report.unknown[t] || 0) + 1;
       return null;

@@ -123,7 +123,9 @@
   }
   function addLayer(doc, name, props) {
     var id = layerIdFrom(name);
-    if (!id || doc.layers[id]) return { doc: doc, id: null, error: id ? 'cad.err.layerExists' : 'cad.err.layerName' };
+    var up = String(name || '').trim().toUpperCase();
+    var clash = Object.keys(doc.layers).some(function (k) { return k.toUpperCase() === id.toUpperCase() || String(doc.layers[k].name || k).trim().toUpperCase() === up; });
+    if (!id || clash) return { doc: doc, id: null, error: id ? 'cad.err.layerExists' : 'cad.err.layerName' };
     var next = clone(doc);
     next.layers[id] = layerDef(id, Object.assign({ name: String(name).trim() }, props || {}));
     return { doc: next, id: id, error: null };
@@ -484,8 +486,9 @@
       var ha = num(ent.angle, 0);
       if (pat === 'SOLID') out.push({ k: 'poly', closed: true, fill: 'LAYER', stroke: null, pts: ent.pts, solid: true });
       else {
-        var lines = pat === 'DOTS' ? [] : hatchLines(ent.pts, hs, 45 - ha);
-        if (pat === 'ANSI37') lines = lines.concat(hatchLines(ent.pts, hs, -45 - ha));
+        // user angles (Y up) become model angles (y down) by a sign change: ANSI31 is '/' at 45 degrees
+        var lines = pat === 'DOTS' ? [] : hatchLines(ent.pts, hs, -45 - ha);
+        if (pat === 'ANSI37') lines = lines.concat(hatchLines(ent.pts, hs, 45 - ha));
         if (pat === 'DOTS') lines = hatchLines(ent.pts, hs, -ha).map(function (L) { return L; });
         lines.forEach(function (L) { out.push({ k: 'poly', closed: false, fill: null, pts: L, w: 0.13, dash: pat === 'DOTS' ? [0.3, 2] : null }); });
       }
@@ -494,7 +497,8 @@
       if (!def || depth >= MAX_BLOCK_DEPTH) return out;
       var sc = num(ent.scale, 1), rr = num(ent.rot, 0) * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
       var bx = def.base[0], by = def.base[1];
-      var TP = function (q) { var x = (q[0] - bx) * sc, y = (q[1] - by) * sc; return [ent.x + x * cr - y * sr, ent.y + x * sr + y * cr]; };
+      var fy = ent.flip ? -1 : 1;   // mirrored insert: local y is flipped before the rotation
+      var TP = function (q) { var x = (q[0] - bx) * sc, y = (q[1] - by) * sc * fy; return [ent.x + x * cr - y * sr, ent.y + x * sr + y * cr]; };
       def.entities.forEach(function (ch) {
         var cl = doc.layers[ch.layer] ? ch : Object.assign({}, ch, { layer: ent.layer });
         var st = styleOf(doc, cl);
@@ -797,10 +801,16 @@
     Object.keys(data.layers || {}).forEach(function (id) { known[id] = true; });
     var blockNames = {};
     Object.keys(data.blocks || {}).forEach(function (b) { blockNames[b] = true; });
-    data.entities.forEach(function (e) {
+    var check = function (e) {
       var c = Object.assign({}, e);
       if (!c.layer) c.layer = defaultLayer(c);
       errors = errors.concat(entityErrors(c, known, blockNames));
+    };
+    data.entities.forEach(check);
+    Object.keys(data.blocks || {}).forEach(function (b) {
+      var def = data.blocks[b];
+      if (!def || !Array.isArray(def.entities) || !Array.isArray(def.base)) { errors.push({ key: 'cad.err.badEntity', vars: { type: 'block ' + b } }); return; }
+      def.entities.forEach(function (e) { check(Object.assign({}, e, { layer: e.layer && known[e.layer] ? e.layer : 'draft' })); });
     });
     if (errors.length) return { ok: false, errors: errors };
     return { ok: true, doc: normalise(data), errors: [] };

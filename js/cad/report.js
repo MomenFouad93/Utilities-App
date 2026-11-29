@@ -1,7 +1,8 @@
 /* Utilities App - utilities drawing reports (pure, no DOM). Namespace: UA.cad.report. SPEC 8.3 [v1.5].
  * serviceLayers(doc)  adds the standard utilities service layers (skips names that already exist)
  * bom(doc, lang)      equipment bill of materials: symbols by type and blocks by name, with counts
- * rooms(doc)          room / area schedule: closed rectangles and polylines on the walls layer, named by the
+ * rooms(doc)          room / area schedule: closed rectangles and polylines on the walls layer, on a ROOM/AREA layer or
+ *                     holding a text; named by the
  *                     first text inside them; area m2 and perimeter m
  * toCsv(rows)         CSV text with a UTF-8 byte-order mark so Excel opens Arabic correctly
  */
@@ -36,17 +37,27 @@
   function bom(doc, lang) {
     var rows = {}, order = [];
     var en = lang === 'en';
-    function add(key, row) { if (!rows[key]) { rows[key] = row; order.push(key); } rows[key].count++; }
+    function add(key, row, k) { if (!rows[key]) { rows[key] = row; order.push(key); } rows[key].count += (k || 1); }
+    // symbols inside blocks count once per insert (nested blocks multiply)
+    function walk(ents, k, depth) {
+      ents.forEach(function (e) {
+        if (e.type === 'sym') addSym(e, k);
+        else if (e.type === 'insert' && depth < 8 && doc.blocks && doc.blocks[e.block]) walk(doc.blocks[e.block].entities, k, depth + 1);
+      });
+    }
+    function addSym(e, k) {
+      var def = UA.cad.symbols && UA.cad.symbols.get(e.sym);
+      var w = e.props && e.props.w !== undefined ? e.props.w : (def && def.defaults.w !== undefined ? def.defaults.w : (def ? def.width : ''));
+      var dd = e.props && e.props.d !== undefined ? e.props.d : (def && def.defaults.d !== undefined ? def.defaults.d : (def ? def.depth : ''));
+      var size = w !== '' && dd !== '' ? Math.round(w) + ' x ' + Math.round(dd) : '';
+      add('s:' + e.sym + ':' + size, { item: def ? (en ? def.name.en : def.name.ar) : e.sym, code: e.sym,
+        category: def ? def.category : '', size: size, layer: layerName(doc, e.layer), count: 0 }, k);
+    }
     doc.entities.forEach(function (e) {
-      if (e.type === 'sym') {
-        var def = UA.cad.symbols && UA.cad.symbols.get(e.sym);
-        var w = e.props && e.props.w !== undefined ? e.props.w : (def && def.defaults.w !== undefined ? def.defaults.w : (def ? def.width : ''));
-        var dd = e.props && e.props.d !== undefined ? e.props.d : (def && def.defaults.d !== undefined ? def.defaults.d : (def ? def.depth : ''));
-        var size = w !== '' && dd !== '' ? Math.round(w) + ' x ' + Math.round(dd) : '';
-        add('s:' + e.sym + ':' + size, { item: def ? (en ? def.name.en : def.name.ar) : e.sym, code: e.sym,
-          category: def ? def.category : '', size: size, layer: layerName(doc, e.layer), count: 0 });
-      } else if (e.type === 'insert') {
+      if (e.type === 'sym') addSym(e, 1);
+      else if (e.type === 'insert') {
         add('b:' + e.block, { item: e.block, code: 'BLOCK', category: 'block', size: '', layer: layerName(doc, e.layer), count: 0 });
+        if (doc.blocks && doc.blocks[e.block]) walk(doc.blocks[e.block].entities, 1, 1);
       }
     });
     return order.map(function (k) { return rows[k]; });
@@ -67,13 +78,17 @@
   function rooms(doc) {
     var texts = doc.entities.filter(function (e) { return e.type === 'text'; });
     var out = [];
+    // a room: a rectangle or closed polyline on the walls layer or on a layer named like ROOM / AREA / SPACE,
+    // or any rectangle or closed polyline with a text inside it (its name)
+    var ROOMISH = /ROOM|AREA|SPACE|ZONE|غرف|مساح|منطق/i;
     doc.entities.forEach(function (e) {
-      if (e.layer !== 'walls') return;
       var pts = null;
       if (e.type === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]];
       else if (e.type === 'pline' && e.closed && e.pts.length >= 3) pts = e.pts;
       if (!pts) return;
       var tag = texts.filter(function (t) { return M().pointInPoly(t.x, t.y, pts); })[0];
+      var L = doc.layers[e.layer];
+      if (e.layer !== 'walls' && !ROOMISH.test(L ? String(L.name || e.layer) : e.layer) && !tag) return;
       out.push({ id: e.id, name: tag ? String(tag.text).split('\n')[0] : '', area: polyArea(pts) / 1e6, perimeter: perimeter(pts) / 1000 });
     });
     out.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id - b.id; });

@@ -190,7 +190,7 @@
 .cad-te .input { width: 100%; min-height: 64px; font-size: 14px; }
 .cad-te .row { margin-top: 4px; gap: 4px; }
 .cad-te .note { font-size: 11px; }
-body.cad-focus:has(.cad-ws) .topbar, body.cad-focus:has(.cad-ws) .footer, body.cad-focus:has(.cad-ws) .cad-head,
+body.cad-focus:has(.cad-ws) .topbar, body.cad-focus:has(.cad-ws) .nav, body.cad-focus:has(.cad-ws) .footer, body.cad-focus:has(.cad-ws) .cad-head,
 body.cad-focus:has(.cad-ws) .cad-preview { display: none; }
 body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 .cad-focus-btn[aria-pressed="true"] { background: var(--ink); color: #fff; }
@@ -209,8 +209,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   .cad-quick .cad-tool { min-height: 28px; }
   .cad-rpanel > .cad-syms { flex: 1 1 100%; }
   .cad-work.cad-ws { grid-template-columns: minmax(0, 1fr) 320px; gap: 10px; }
-  .cad-ws .cad-svg { height: max(340px, calc(100vh - 415px)); }
-  body.cad-focus .cad-ws .cad-svg { height: max(420px, calc(100vh - 290px)); }
+  .cad-ws .cad-svg { height: max(320px, calc(100vh - 440px)); }
+  body.cad-focus .cad-ws .cad-svg { height: max(360px, calc(100vh - 335px)); }
   .cad-ws .cad-status { display: none; }
   .cad-ws .cad-cmd-input, .cad-ws .cad-cmd-btn { min-height: 32px; padding-top: 2px; padding-bottom: 2px; }
   .cad-ws .cad-cmd-msg { margin-top: 2px; }

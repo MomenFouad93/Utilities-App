@@ -189,6 +189,11 @@
   }
   function moveFn(dx, dy) { return function (p) { return { x: p.x + dx, y: p.y + dy }; }; }
 
+  // colour, linetype and lineweight overrides travel to objects made from another one (explode, rotate a rectangle)
+  function keepStyle(src, o) {
+    ['color', 'linetype', 'lw'].forEach(function (k) { if (src[k] !== undefined && src[k] !== null && o[k] === undefined) o[k] = src[k]; });
+    return o;
+  }
   function axisAligned(pts) {
     var xs = {}, ys = {};
     pts.forEach(function (q) { xs[round(q[0], 6)] = true; ys[round(q[1], 6)] = true; });
@@ -211,7 +216,8 @@
         n.x = Math.min.apply(null, xs); n.y = Math.min.apply(null, ys);
         n.w = Math.max.apply(null, xs) - n.x; n.h = Math.max.apply(null, ys) - n.y;
       } else {
-        n = { type: 'pline', layer: e.layer, pts: c, closed: true };
+        n = keepStyle(e, { type: 'pline', layer: e.layer, pts: c, closed: true });
+        if (e.group) n.group = e.group;
       }
     } else if (e.type === 'circle') {
       var cc = P(e.cx, e.cy); n.cx = cc[0]; n.cy = cc[1]; n.r = e.r * Math.abs(k);
@@ -228,6 +234,17 @@
       // Symbols keep their size. Rotation follows the transform; a mirror turns them but cannot flip them.
       if (info.kind === 'rotate') n.rot = norm360((e.rot || 0) - info.deg);
       else if (info.kind === 'mirror') n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
+      else if (info.kind === 'scale' && Math.abs(k) !== 1) {
+        // scaling a symbol scales its size parameters (also when a scaled block is exploded)
+        var def = UA.cad.symbols && UA.cad.symbols.get(e.sym);
+        if (def) {
+          n.props = Object.assign({}, e.props || {});
+          Object.keys(def.defaults || {}).forEach(function (pk) {
+            var v = n.props[pk] !== undefined ? n.props[pk] : def.defaults[pk];
+            if (typeof v === 'number') n.props[pk] = v * Math.abs(k);
+          });
+        }
+      }
     } else {
       return transformNew(e, n, P, info, k);
     }
@@ -328,7 +345,7 @@
     for (var i = 0; i < count; i++) {
       var a = pts[i], b = pts[(i + 1) % n];
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) < EPS) continue;
-      lines.push({ type: 'line', layer: e.layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      lines.push(keepStyle(e, { type: 'line', layer: e.layer, x1: a[0], y1: a[1], x2: b[0], y2: b[1] }));
     }
     return lines;
   }
@@ -553,13 +570,17 @@
     if (e.type === 'hatch' || e.type === 'leader') {
       n.pts = e.pts.map(function (q) { return P(q[0], q[1]); });
       if (e.type === 'hatch' && info.kind === 'rotate') n.angle = (e.angle || 0) + info.deg;
+      if (e.type === 'hatch' && info.kind === 'mirror') n.angle = norm360(-2 * info.axisDeg - (e.angle || 0));
       return n;
     }
     if (e.type === 'insert') {
       var ip = P(e.x, e.y); n.x = ip[0]; n.y = ip[1];
       if (info.kind === 'rotate') n.rot = norm360((e.rot || 0) - info.deg);
-      else if (info.kind === 'mirror') n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
-      else if (info.kind === 'scale') n.scale = (e.scale || 1) * Math.abs(k);
+      else if (info.kind === 'mirror') {
+        // M(axis) R(rot) F = R(2 axis - rot) F F: the rotation reflects and the flip (local y) toggles
+        n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
+        if (e.flip) delete n.flip; else n.flip = true;
+      } else if (info.kind === 'scale') n.scale = (e.scale || 1) * Math.abs(k);
       return n;
     }
     if (e.type === 'dimlin' || e.type === 'dimang') {
@@ -591,11 +612,13 @@
       if (!def) return null;
       var sc = e.scale || 1, b = def.base;
       var opS = transformOp('scale', { x: b[0], y: b[1] }, null, sc);
+      var opF = e.flip ? transformOp('mirror', { x: b[0], y: b[1] }, { x: b[0] + 1, y: b[1] }) : null;
       var opR = transformOp('rotate', { x: b[0], y: b[1] }, null, -(e.rot || 0));   // model rot -> user degrees
       var opM = transformOp('move', { x: b[0], y: b[1] }, { x: e.x, y: e.y });
       var out = [];
       def.entities.forEach(function (ch) {
         var c1 = transformEntity(ch, opS.T, opS.info);
+        if (c1 && opF) c1 = transformEntity(c1, opF.T, opF.info);
         var c2 = c1 && transformEntity(c1, opR.T, opR.info);
         var c3 = c2 && transformEntity(c2, opM.T, opM.info);
         if (c3) { if (!doc.layers[c3.layer]) c3.layer = e.layer; delete c3.group; out.push(c3); }
@@ -604,15 +627,15 @@
     }
     if (e.type === 'ellipse' || e.type === 'spline') {
       var path = M().pathOf(e);
-      return [{ type: 'pline', layer: e.layer, pts: path.pts, closed: !!path.closed || e.type === 'ellipse' }];
+      return [keepStyle(e, { type: 'pline', layer: e.layer, pts: path.pts, closed: !!path.closed || e.type === 'ellipse' })];
     }
     if (e.type === 'hatch' || e.type === 'dim' || e.type === 'dimlin' || e.type === 'dimang' || e.type === 'dimrad' || e.type === 'leader') {
       var res = [];
       M().primitives(doc, e).forEach(function (p) {
         if (p.k === 'poly') {
-          for (var i = 0; i + 1 < p.pts.length; i++) res.push({ type: 'line', layer: e.layer, x1: p.pts[i][0], y1: p.pts[i][1], x2: p.pts[i + 1][0], y2: p.pts[i + 1][1] });
-          if (p.closed) { var z = p.pts.length - 1; res.push({ type: 'line', layer: e.layer, x1: p.pts[z][0], y1: p.pts[z][1], x2: p.pts[0][0], y2: p.pts[0][1] }); }
-        } else if (p.k === 'text') res.push({ type: 'text', layer: e.layer, x: p.x, y: p.y, text: p.text, h: p.h });
+          for (var i = 0; i + 1 < p.pts.length; i++) res.push(keepStyle(e, { type: 'line', layer: e.layer, x1: p.pts[i][0], y1: p.pts[i][1], x2: p.pts[i + 1][0], y2: p.pts[i + 1][1] }));
+          if (p.closed) { var z = p.pts.length - 1; res.push(keepStyle(e, { type: 'line', layer: e.layer, x1: p.pts[z][0], y1: p.pts[z][1], x2: p.pts[0][0], y2: p.pts[0][1] })); }
+        } else if (p.k === 'text') res.push(keepStyle(e, { type: 'text', layer: e.layer, x: p.x, y: p.y, text: p.text, h: p.h }));
       });
       return res;
     }
@@ -949,6 +972,7 @@
     if (e.type === 'line' || e.type === 'wall' || e.type === 'dim' || e.type === 'dimlin' || e.type === 'dimang') {
       mv('x1', 'y1'); mv('x2', 'y2');
       if (e.type === 'dimlin' && inB(e.x1, e.y1) && inB(e.x2, e.y2)) { n.px += dx; n.py += dy; }
+      if (e.type === 'dimang') mv('cx', 'cy');
     } else if (e.type === 'pline' || e.type === 'spline' || e.type === 'leader' || e.type === 'hatch') {
       n.pts = e.pts.map(function (q) { if (inB(q[0], q[1])) { moved = true; return [q[0] + dx, q[1] + dy]; } return [q[0], q[1]]; });
     } else if (e.type === 'rect') {
@@ -957,7 +981,7 @@
       if (axisAligned(c)) {
         var xs = c.map(function (q) { return q[0]; }), ys = c.map(function (q) { return q[1]; });
         n.x = Math.min.apply(null, xs); n.y = Math.min.apply(null, ys); n.w = Math.max.apply(null, xs) - n.x; n.h = Math.max.apply(null, ys) - n.y;
-      } else n = { type: 'pline', layer: e.layer, pts: c, closed: true };
+      } else { n = keepStyle(e, { type: 'pline', layer: e.layer, pts: c, closed: true }); if (e.group) n.group = e.group; }
       return n;
     } else {
       var kp = e.type === 'circle' || e.type === 'arc' || e.type === 'ellipse' || e.type === 'dimrad' ? ['cx', 'cy'] : ['x', 'y'];
@@ -1097,11 +1121,23 @@
     if (r.errors.length) return { err: r.errors[0].key };
     return { doc: r.doc, id: r.id, name: nm };
   }
+  // Inserts per block: in the drawing and inside other blocks (a block used only inside another one is in use).
   function blockUsage(doc) {
     var used = {};
     function walk(ents) { ents.forEach(function (e) { if (e.type === 'insert') used[e.block] = (used[e.block] || 0) + 1; }); }
     walk(doc.entities);
+    Object.keys(doc.blocks || {}).forEach(function (b) { walk(doc.blocks[b].entities); });
     return used;
+  }
+  // Exact perimeter (circle, ellipse by Ramanujan) or the boundary length; null when the object is not closed.
+  function perimeterOf(e) {
+    if (e.type === 'circle') return 2 * Math.PI * e.r;
+    if (e.type === 'ellipse') { var a = e.rx, b = e.ry, h = Math.pow(a - b, 2) / Math.pow(a + b, 2); return Math.PI * (a + b) * (1 + 3 * h / (10 + Math.sqrt(4 - 3 * h))); }
+    var bd = boundaryOf(e);
+    if (!bd) return null;
+    var s2 = 0;
+    for (var i = 0; i < bd.length; i++) { var j = (i + 1) % bd.length; s2 += Math.hypot(bd[j][0] - bd[i][0], bd[j][1] - bd[i][1]); }
+    return s2;
   }
 
   UA.cad.draft = {
@@ -1140,6 +1176,8 @@
     makeBlock: makeBlock,
     blockUsage: blockUsage,
     cleanBlockName: cleanBlockName,
+    perimeterOf: perimeterOf,
+    keepStyle: keepStyle,
     explodeAny: explodeAny,
     snapCandidatesOf: snapCandidatesOf,
     findSnap: findSnap,
