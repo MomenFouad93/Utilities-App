@@ -1227,7 +1227,7 @@
       var doc = present();
       st.snapHit = null;
       if (st.aids.osnap && st.tool !== 'pan' && st.tool !== 'select') {
-        var s = D.findSnap(doc, raw, 12 / raw.s, undefined, st.cmd && (st.cmd.pts.length || st.cmd.base) ? basePoint() : null);
+        var s = D.findSnap(doc, raw, 12 / raw.s, undefined, st.cmd && (st.cmd.pts.length || st.cmd.base) ? basePoint() : null, st.aids.grid);
         if (s) { st.snapHit = s; return { x: s.x, y: s.y, s: raw.s, raw: raw }; }
       }
       var p = st.aids.grid ? M.snapPoint(raw.x, raw.y, doc.grid) : { x: raw.x, y: raw.y };
@@ -2415,7 +2415,6 @@
         var s2 = grid.querySelector('select');
         if (s2) s2.value = String(d.grid);
       });
-      var txt = textField(UA.t('cad.set.text'), st.set.text, function (v) { st.set.text = v || 'Text'; });
       function nf(key, label, unit, opts) {
         return numField(UA.t(label), unit, st.set[key], function (v) {
           if (opts && opts.int) v = Math.max(opts.min || 1, Math.min(opts.max || 500, Math.round(v)));
@@ -2441,8 +2440,7 @@
         UA.h('div', { class: 'grid-2' }, nf('arN', 'cad.set.arN', '', { int: true }), nf('arAng', 'cad.set.arAng', '°')),
         UA.h('h3', null, UA.t('cad.set.archH')),
         nf('t', 'cad.set.wallT', 'mm'),
-        UA.h('div', { class: 'grid-2' }, nf('doorW', 'cad.set.doorW', 'mm'), nf('winW', 'cad.set.winW', 'mm')),
-        txt.node);
+        UA.h('div', { class: 'grid-2' }, nf('doorW', 'cad.set.doorW', 'mm'), nf('winW', 'cad.set.winW', 'mm')));
     }
 
     // Layer manager: current layer, name, on/off, lock, colour, linetype, lineweight; add and delete.

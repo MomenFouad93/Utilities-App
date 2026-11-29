@@ -423,7 +423,8 @@
 
   // Nearest snap point to p within tol (model mm): endpoint, midpoint, center, quadrant, insertion or
   // intersection of line-like entities near p. Returns {x, y, kind} or null.
-  function findSnap(doc, p, tol, skipId, base) {
+  // nearNo: leave out the nearest-point snap (it would hide grid points beside every line while grid snap is on)
+  function findSnap(doc, p, tol, skipId, base, nearNo) {
     var near = doc.entities.filter(function (e) {
       if (e.id === skipId || !M().isSelectable(doc, e, { includeLocked: true })) return false;
       var b = M().entityBounds(doc, e);
@@ -455,7 +456,7 @@
       var A = sg.a, B = sg.b, dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy;
       if (L2 < EPS) return;
       var tn = ((p.x - A[0]) * dx + (p.y - A[1]) * dy) / L2;
-      if (tn >= 0 && tn <= 1) cands.push({ x: A[0] + tn * dx, y: A[1] + tn * dy, kind: 'near' });
+      if (!nearNo && tn >= 0 && tn <= 1) cands.push({ x: A[0] + tn * dx, y: A[1] + tn * dy, kind: 'near' });
       if (base) {
         var tp = ((base.x - A[0]) * dx + (base.y - A[1]) * dy) / L2;
         if (tp >= -1e-9 && tp <= 1 + 1e-9) cands.push({ x: A[0] + tp * dx, y: A[1] + tp * dy, kind: 'perp' });
@@ -464,7 +465,7 @@
     near.forEach(function (e) {
       if (e.type !== 'circle' && e.type !== 'arc') return;
       var cx = e.cx, cy = e.cy, r = e.r, dd = Math.hypot(p.x - cx, p.y - cy);
-      if (Math.abs(dd - r) <= tol && dd > EPS) cands.push({ x: cx + (p.x - cx) / dd * r, y: cy + (p.y - cy) / dd * r, kind: 'near', arc: e });
+      if (!nearNo && Math.abs(dd - r) <= tol && dd > EPS) cands.push({ x: cx + (p.x - cx) / dd * r, y: cy + (p.y - cy) / dd * r, kind: 'near', arc: e });
       if (base) {
         var bd = Math.hypot(base.x - cx, base.y - cy);
         if (bd > r + EPS) {

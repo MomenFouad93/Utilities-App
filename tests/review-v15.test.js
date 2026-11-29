@@ -194,3 +194,16 @@ test('equipment tags: drawn under the symbol or block, listed in the equipment C
   d = M.updateEntity(d, d.entities.find(e => e.type === 'insert').id, { tag: 'SK-01' });
   assert.ok(X.exportDxf(d).includes('\r\nSK-01\r\n'));
 });
+
+test('with grid snap on, the nearest-point snap does not hide grid points beside a line; flip, tag and note survive a reload', () => {
+  let d = M.createDoc();
+  d = M.addEntity(d, { type: 'line', layer: 'draft', x1: 0, y1: 0, x2: 4000, y2: 0 }).doc;
+  assert.equal(D.findSnap(d, { x: 1300, y: 100 }, 173, undefined, null, true), null);
+  assert.equal(D.findSnap(d, { x: 1300, y: 100 }, 173).kind, 'near');
+  let e = M.addEntity(M.createDoc(), { type: 'sym', sym: 'pump', x: 0, y: 0, rot: 0, props: {}, layer: 'equipment', tag: 'P-1', note: 'n' }).doc;
+  e = D.makeBlock(e, 'B', { x: 0, y: 0 }, [e.entities[0].id]).doc;
+  e = M.updateEntity(e, e.entities[0].id, { tag: 'SK', note: 'x', flip: true });
+  const r = M.deserialize(M.serialize(e));
+  assert.ok(r.ok);
+  assert.equal(r.doc.entities[0].flip, true); assert.equal(r.doc.entities[0].tag, 'SK'); assert.equal(r.doc.blocks.B.entities[0].tag, 'P-1');
+});
