@@ -405,3 +405,25 @@
     }
   });
 })();
+
+// Step labels emitted by js/calc/bms.js (lead fix: these keys had no translations and showed raw in the UI).
+(function () {
+  'use strict';
+  var UA = window.UA;
+  UA.addStrings('ar', {
+    'bms.s.dt': 'خطوة الحساب الزمنية',
+    'bms.s.n': 'عدد الخطوات',
+    'bms.s.mair': 'كتلة الهواء في الغرفة',
+    'bms.s.wout': 'رطوبة الهواء الخارجي المطلقة',
+    'bms.s.cont': 'منطق التحكم (PI مع تجميد التكامل عند الحد)',
+    'bms.s.decim': 'أخذ العينات للرسم: كل خطوة k، مع الاحتفاظ بالنقطة الأخيرة'
+  });
+  UA.addStrings('en', {
+    'bms.s.dt': 'Time step',
+    'bms.s.n': 'Number of steps',
+    'bms.s.mair': 'Air mass in room',
+    'bms.s.wout': 'Outdoor humidity ratio',
+    'bms.s.cont': 'Control law (PI with integration frozen at a limit)',
+    'bms.s.decim': 'Chart sampling: every k-th step, last point kept'
+  });
+})();

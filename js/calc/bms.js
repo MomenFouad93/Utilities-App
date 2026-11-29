@@ -211,7 +211,7 @@
     };
 
     var steps = [
-      step('bms.s.dt', {}, 'T(k+1) = T(k) + (Q_heat − Q_cool + Q_gain − UA·(T − T_out)) / C_th · dt', dt, 's'),
+      step('bms.s.dt', {}, 'T(k+1) = T(k) + (Q_heat − Q_cool + Q_gain − UA·(T − T_out) + ṁ_vent·1.006·(T_out − T)) / C_th · dt', dt, 's'),
       step('bms.s.n', {}, 'N = duration / dt', N, ''),
       step('bms.s.mair', {}, 'M_air = ρ · V (ρ at T_init)', rho0 * V, 'kg'),
       step('bms.s.wout', {}, 'W_out = wFromRH(T_out, RH_out, P)', W_out, 'kg/kg'),
