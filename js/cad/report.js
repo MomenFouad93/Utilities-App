@@ -1,0 +1,92 @@
+/* Utilities App - utilities drawing reports (pure, no DOM). Namespace: UA.cad.report. SPEC 8.3 [v1.5].
+ * serviceLayers(doc)  adds the standard utilities service layers (skips names that already exist)
+ * bom(doc, lang)      equipment bill of materials: symbols by type and blocks by name, with counts
+ * rooms(doc)          room / area schedule: closed rectangles and polylines on the walls layer, named by the
+ *                     first text inside them; area m2 and perimeter m
+ * toCsv(rows)         CSV text with a UTF-8 byte-order mark so Excel opens Arabic correctly
+ */
+(function () {
+  'use strict';
+  var UA = window.UA;
+  UA.cad = UA.cad || {};
+  var M = function () { return UA.cad.model; };
+
+  // [name, colour, linetype, lineweight mm]
+  var SERVICE_LAYERS = [
+    ['CHWS', '#1565c0', 'CONTINUOUS', 0.35], ['CHWR', '#1565c0', 'DASHED', 0.35],
+    ['HWS', '#c62828', 'CONTINUOUS', 0.35], ['HWR', '#c62828', 'DASHED', 0.35],
+    ['CA', '#2e7d32', 'CONTINUOUS', 0.25], ['PW', '#00838f', 'CONTINUOUS', 0.35], ['WFI', '#6a1b9a', 'CONTINUOUS', 0.35],
+    ['STEAM', '#e65100', 'CONTINUOUS', 0.35], ['COND', '#e65100', 'DASHDOT', 0.25], ['DRAIN', '#5d4037', 'DASHED', 0.35],
+    ['FIRE', '#d50000', 'CENTER', 0.35], ['POWER', '#ad1457', 'CONTINUOUS', 0.35], ['LIGHTING', '#f9a825', 'DASHED', 0.25],
+    ['ELV', '#455a64', 'HIDDEN', 0.18]
+  ];
+
+  function serviceLayers(doc) {
+    var d = doc, added = 0;
+    var names = {};
+    M().layerIds(doc).forEach(function (id) { names[String(doc.layers[id].name || id).toUpperCase()] = true; });
+    SERVICE_LAYERS.forEach(function (s) {
+      if (names[s[0]]) return;
+      var r = M().addLayer(d, s[0], { color: s[1], linetype: s[2], lw: s[3] });
+      if (!r.error) { d = r.doc; added++; }
+    });
+    return { doc: d, added: added };
+  }
+
+  function bom(doc, lang) {
+    var rows = {}, order = [];
+    var en = lang === 'en';
+    function add(key, row) { if (!rows[key]) { rows[key] = row; order.push(key); } rows[key].count++; }
+    doc.entities.forEach(function (e) {
+      if (e.type === 'sym') {
+        var def = UA.cad.symbols && UA.cad.symbols.get(e.sym);
+        var w = e.props && e.props.w !== undefined ? e.props.w : (def && def.defaults.w !== undefined ? def.defaults.w : (def ? def.width : ''));
+        var dd = e.props && e.props.d !== undefined ? e.props.d : (def && def.defaults.d !== undefined ? def.defaults.d : (def ? def.depth : ''));
+        var size = w !== '' && dd !== '' ? Math.round(w) + ' x ' + Math.round(dd) : '';
+        add('s:' + e.sym + ':' + size, { item: def ? (en ? def.name.en : def.name.ar) : e.sym, code: e.sym,
+          category: def ? def.category : '', size: size, layer: layerName(doc, e.layer), count: 0 });
+      } else if (e.type === 'insert') {
+        add('b:' + e.block, { item: e.block, code: 'BLOCK', category: 'block', size: '', layer: layerName(doc, e.layer), count: 0 });
+      }
+    });
+    return order.map(function (k) { return rows[k]; });
+  }
+  function layerName(doc, id) { var L = doc.layers[id]; return L ? String(L.name || id) : id; }
+
+  function polyArea(pts) {
+    var a = 0;
+    for (var i = 0; i < pts.length; i++) { var j = (i + 1) % pts.length; a += pts[i][0] * pts[j][1] - pts[j][0] * pts[i][1]; }
+    return Math.abs(a) / 2;
+  }
+  function perimeter(pts) {
+    var s = 0;
+    for (var i = 0; i < pts.length; i++) { var j = (i + 1) % pts.length; s += Math.hypot(pts[j][0] - pts[i][0], pts[j][1] - pts[i][1]); }
+    return s;
+  }
+
+  function rooms(doc) {
+    var texts = doc.entities.filter(function (e) { return e.type === 'text'; });
+    var out = [];
+    doc.entities.forEach(function (e) {
+      if (e.layer !== 'walls') return;
+      var pts = null;
+      if (e.type === 'rect') pts = [[e.x, e.y], [e.x + e.w, e.y], [e.x + e.w, e.y + e.h], [e.x, e.y + e.h]];
+      else if (e.type === 'pline' && e.closed && e.pts.length >= 3) pts = e.pts;
+      if (!pts) return;
+      var tag = texts.filter(function (t) { return M().pointInPoly(t.x, t.y, pts); })[0];
+      out.push({ id: e.id, name: tag ? String(tag.text).split('\n')[0] : '', area: polyArea(pts) / 1e6, perimeter: perimeter(pts) / 1000 });
+    });
+    out.sort(function (a, b) { return a.name.localeCompare(b.name) || a.id - b.id; });
+    var n = 0;
+    out.forEach(function (r) { if (!r.name) r.name = 'Room ' + (++n); });
+    return out;
+  }
+
+  function cell(v) {
+    var s = String(v === undefined || v === null ? '' : v);
+    return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function toCsv(rows) { return '﻿' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n') + '\r\n'; }
+
+  UA.cad.report = { SERVICE_LAYERS: SERVICE_LAYERS, serviceLayers: serviceLayers, bom: bom, rooms: rooms, toCsv: toCsv };
+})();

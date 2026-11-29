@@ -142,3 +142,11 @@ test('dimensions: linear value, angular degrees, radius and diameter text', () =
   assert.equal(txt(d.entities[0]), '3000'); assert.equal(txt(d.entities[1]), '700');
   assert.equal(txt(d.entities[2]), '90°'); assert.equal(txt(d.entities[3]), 'R500'); assert.equal(txt(d.entities[4]), 'Ø1000');
 });
+
+test('layer rename refuses an empty name or the name of another layer', () => {
+  let d = M.createDoc();
+  d = M.addLayer(d, 'CHWS', {}).doc;
+  assert.equal(M.setLayer(d, 'draft', { name: 'chws' }), d);
+  assert.equal(M.setLayer(d, 'draft', { name: '  ' }), d);
+  assert.equal(M.setLayer(d, 'draft', { name: 'Sketch' }).layers.draft.name, 'Sketch');
+});

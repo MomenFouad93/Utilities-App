@@ -358,8 +358,13 @@
     return updateEntity(doc, id, { rot: ((num(e.rot, 0) + deg) % 360 + 360) % 360 });
   }
 
+  // A rename to an empty name or to the name of another layer is refused (the document is returned unchanged).
   function setLayer(doc, layerId, patch) {
     if (!doc.layers[layerId]) return doc;
+    if (patch && patch.name !== undefined) {
+      var nm = String(patch.name).trim().toUpperCase();
+      if (!nm || Object.keys(doc.layers).some(function (k) { return k !== layerId && String(doc.layers[k].name || k).trim().toUpperCase() === nm; })) return doc;
+    }
     var next = clone(doc);
     var L = next.layers[layerId];
     Object.keys(patch || {}).forEach(function (k) {
