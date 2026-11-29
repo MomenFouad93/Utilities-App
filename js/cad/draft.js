@@ -920,7 +920,7 @@
     }).filter(Boolean);
     if (chains.length < 2) return { err: 'cad.err.joinNone' };
     var near = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol; };
-    var path = chains.shift().pts, used = 1, progress = true;
+    var head = chains.shift(), path = head.pts, used = 1, progress = true, usedIds = [head.e.id];
     while (chains.length && progress) {
       progress = false;
       for (var i = 0; i < chains.length; i++) {
@@ -930,14 +930,14 @@
         else if (near(h, c[c.length - 1])) path = c.concat(path.slice(1));
         else if (near(h, c[0])) path = c.slice().reverse().concat(path.slice(1));
         else continue;
-        chains.splice(i, 1); used++; progress = true; break;
+        usedIds.push(chains[i].e.id); chains.splice(i, 1); used++; progress = true; break;
       }
     }
     if (used < 2) return { err: 'cad.err.joinNone' };
     var closed = path.length > 3 && near(path[0], path[path.length - 1]);
     if (closed) path = path.slice(0, -1);
     var first = ents[0];
-    return { ent: clean({ type: 'pline', layer: first.layer, pts: path, closed: closed, color: first.color, linetype: first.linetype, lw: first.lw }), used: used, left: chains.length };
+    return { ent: clean({ type: 'pline', layer: first.layer, pts: path, closed: closed, color: first.color, linetype: first.linetype, lw: first.lw }), used: used, usedIds: usedIds, left: chains.length };
   }
 
   /* ---------- stretch: move the points inside a crossing window ---------- */

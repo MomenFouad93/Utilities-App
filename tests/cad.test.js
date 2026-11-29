@@ -164,9 +164,9 @@ test('rotation wraps to 0..359 degrees', () => {
   assert.strictEqual(M.findEntity(doc, 1).rot, 270);
 });
 
-test('symbol library: 18 entries with mm footprints, both categories, bilingual names', () => {
+test('symbol library: 45+ entries with mm footprints, all categories, bilingual names', () => {
   const list = UA.cad.symbols.list;
-  assert.strictEqual(list.length, 18);
+  assert.ok(list.length >= 45, 'symbols: ' + list.length);
   const cats = new Set(list.map(e => e.category));
   assert.ok(cats.has('equipment') && cats.has('landscape'));
   list.forEach(e => {
