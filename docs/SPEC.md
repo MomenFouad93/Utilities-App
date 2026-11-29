@@ -1,5 +1,7 @@
 # Engineering spec: calculation basis
 
+Version 1.1. Changes from v1.0 are the consultant's Phase 1 corrections (docs/consultant-review.md), applied by the lead. Items marked [v1.1] changed.
+
 Owner: lead engineer (Claude). Purpose: the single source of formulas, default
 values and example inputs. Implementation agents follow this file. The consultant
 reviewer computes expected outputs from this file only, independently of the code.
@@ -44,7 +46,10 @@ Enthalpy (kJ/kg dry air):  h = 1.006·T + W·(2501 + 1.86·T)
 
 Moist-air density (kg/m³):  ρ = (P − p_w)/(287.042·T_K) + p_w/(461.495·T_K)
 
-Checks: at 20 °C, 50 % RH, P = 101325 Pa: W ≈ 0.00726 kg/kg, h ≈ 42.9 kJ/kg, ρ ≈ 1.20 kg/m³.
+Checks: at 20 °C, 50 % RH, P = 101325 Pa: W ≈ 0.00726 kg/kg, h ≈ 38.5 kJ/kg [v1.1: was 42.9, wrong], ρ ≈ 1.20 kg/m³.
+
+[v1.1] Dew / frost point from W: bisect over −60 to +60 °C. Use the over-ice branch below 0 °C and state the basis in the output ("dew point" above 0 °C, "frost point" below). Tolerance 0.01 °C. T in K = T °C + 273.15.
+[v1.1] RH basis: below 0 °C, state whether RH is over ice or over water in the output label.
 
 Wet-bulb: not required in v1.
 
@@ -61,23 +66,25 @@ Wet-bulb: not required in v1.
 
 ### 2.2 Transmission
 Surfaces, each with its own exterior temperature:
-- 4 walls, gross area A_w = 2·(L + W)·H.  Exterior temp = T_out.
-- Ceiling A_c = L·W.  Exterior temp = T_out (roof / plant space, user may set T_roof).
+- Walls: gross area A_w = 2·(L + W)·H, minus door area A_d, so net wall area = A_w − A_d.  Exterior temp = T_out.
+- Door [v1.1]: separate surface, area A_d = 2.1 × 1.2 m (input), U_door (input, default = U_panel, placeholder), exterior temp = T_out.
+  Total wall-plus-door area stays A_w when U_door = U_wall, which is the check.
+- Ceiling A_c = L·W.  Exterior temp = T_out (roof / plant space; user may set T_roof).
 - Floor A_f = L·W.  Exterior temp = T_ground (default 20 °C, basis: assumed, confirm on site).
-  Floor heat flow is included only if `floor_insulated` is true, else the floor is excluded
-  and a warning is raised.
-- Door area A_d (input, default 0 m² for transmission): door surface is counted as wall
-  with the same U, and its area is subtracted from the wall area. Default door 2.1 × 1.2 m.
+  [v1.1] The floor is ALWAYS included. Heat flows from ground into the room whether or not the slab is insulated.
+  U_floor = input. Default = U_panel as a labelled placeholder. Example A uses this default.
+  If the room is below 0 °C and the floor is not insulated, warn about frost heave and the need for floor heating.
+  [v1.1] Replace the v1.0 rule "floor excluded if not insulated".
 
   Q_trans = Σ U_i · A_i · (T_ext,i − T_room)   [kW, with U in W/m²K, A in m², ΔT in K, /1000]
 
 ### 2.3 Infiltration (door openings)
   N_day = air exchanges per day (input; default 2; warning: "estimate, depends on door use").
   V = L·W·H (m³)
-  ṁ_air_h = N_day · V / 24   (m³/h)
+  V̇_inf = N_day · V / 24   (m³/h)   [v1.1: renamed from ṁ_air_h, it is a volume flow]
   h_out = enthalpy at T_out, RH_out (psychro); h_in = enthalpy at T_room, RH_room
   ρ_in = density at T_room
-  Q_inf = ṁ_air_h · ρ_in · (h_out − h_in) / 3600   [kW]
+  Q_inf = V̇_inf · ρ_in · (h_out − h_in) / 3600   [kW]  (m³/h × kg/m³ × kJ/kg ÷ 3600 = kW)
 
 RH_room default 85 % (basis: typical cold-room setpoint assumption, change if known).
 
@@ -86,12 +93,17 @@ Inputs: m_day (kg/day), T_in (°C), T_room (°C), T_fp (freezing point, °C), cp
 cp_below (kJ/kg·K), L_f (latent heat, kJ/kg), t_h (hours over which the load is removed, default 24).
 
 Per kg:
-  q = cp_above·(T_in − T_fp) + L_f + cp_below·(T_fp − T_room)   if T_in > T_fp > T_room
-  q = cp_above·(T_in − T_room)                                     if T_in <= T_fp  (product already frozen)
-  q = cp_below·(T_in − T_room)                                     if T_room >= T_fp (chilled, no freezing)
+[v1.1: specific heats corrected. cp_above applies above T_fp, cp_below applies below T_fp.]
+  Branch 1, freezing in the room (T_in > T_fp > T_room):
+    q = cp_above·(T_in − T_fp) + L_f + cp_below·(T_fp − T_room)
+  Branch 2, product already frozen and room below T_fp (T_in <= T_fp, T_room < T_fp):
+    q = cp_below·(T_in − T_room)
+  Branch 3, room at or above T_fp (chilled product, no freezing, T_room >= T_fp):
+    q = cp_above·(T_in − T_room)
+  Clamp: if T_in < T_room, the product gives up no heat to the room (it gains heat). Set q = 0 and warn "product colder than room: check T_in".
   Q_prod = m_day · q / (t_h · 3600)     [kW]   (kJ/kg × kg = kJ, divided by seconds)
 
-Note: if T_room >= T_fp, the latent term is not included.
+Note: the latent term appears only in branch 1.
 
 ### 2.5 Internal loads (all converted to kW)
   Fans: Q_fan = N_fan · P_fan(kW) · duty_fan   (duty 24 h default = 1.0; fan electrical power becomes heat).
@@ -103,19 +115,29 @@ Note: if T_room >= T_fp, the latent term is not included.
   Q_sub = Q_trans + Q_inf + Q_prod + Q_fan + Q_light + Q_ppl + Q_def
   Q_design = Q_sub · (1 + SF)            SF safety factor, default 0.10 (basis: engineering margin, editable)
   Q0 = Q_design · 24 / t_run              t_run = compressor run hours per day, default 16 (basis: common design practice).
-  Electrical input estimate: P_elec = Q0 / COP_est; COP_est input default 2.0 (basis: placeholder, use the selected unit's rating).
+  Electrical input estimate: P_elec = Q0 / COP_est.
+  [v1.1] COP_est has NO default. Use the selected unit's rating. If it is blank, do not show P_elec. A placeholder value must be labelled and triggers the warning "placeholder COP, not design data". (v1.0 default 2.0 was optimistic at −20 °C evaporating; Carnot scaling gives about 4.6, and practical units reach about 35–40 % of Carnot.)
 
 Warnings to raise:
 - t_run < 12 or > 20: "run time outside typical design range".
 - Q_trans share of total > 60 %: "envelope dominated load: check insulation".
 - Q_prod is 0: "no product load entered".
+- [v1.1] E_def = 0: "no defrost load entered; a cold room with evaporator defrost has one".
+- [v1.1] T_out: "use the site design dry-bulb from local climate data" (the value is an input, not a design default).
+- [v1.1] Infiltration: "N_day is an estimate that depends on door-opening frequency and time open".
+- [v1.1] Panel joints, door frames and corners can be colder than the panel face. Estimate the joint surface temperature (T_room + U·(T_out − T_room)/h_in, for a bridge-free face) and warn if it is below the room frost point.
+- [v1.1] Panel facings and joint bridging are not included, so the load is underestimated. State this in the results.
 
 ### 2.7 Example A, cold room (use these exact inputs in tests)
 L=10, W=10, H=3 m, t=0.100 m, k=0.023, T_out=25, T_ground=20, T_room=-20,
 RH_out=50, RH_room=85, N_day=2, door 2.1 × 1.2 m (already in wall area subtraction),
 m_day=1000 kg/day, T_in=5, T_fp=-1.0, cp_above=3.6, cp_below=1.8, L_f=250, t_h=24,
 N_fan=2, P_fan=0.75 kW, duty=1, P_light=5 W/m², N_ppl=2, q_ppl=0.3 kW, t_ppl_h=2,
-E_def=0, SF=0.10, t_run=16, COP_est=2.0, floor_insulated=true.
+E_def=0, SF=0.10, t_run=16, U_floor=0.2219 (placeholder = U_panel), door 2.1 × 1.2 m with U_door = U_panel.
+[v1.1] COP_est is NOT an input for Example A (no default). The output P_elec is therefore not computed in the example. Example A tests only Q0.
+[v1.1] E_def = 0 triggers its warning, which is expected for this example. T_out = 25 °C is an example value only.
+
+Panel U check: U_panel = 1/(1/8.7 + 0.100/0.023 + 1/23) = 0.2219 W/m²K.
 
 Example A values in this file are examples for testing. They are NOT validated design data.
 
@@ -140,15 +162,19 @@ Internal gains (inputs):
   Lighting W/m² · A_floor / 1000
   Equipment kW (input, sensible)
 
-Totals:
-  Q_s = Q_env_s + Q_oa_s + internal sensible (people, lights, equipment)
-  Q_l = Q_oa_l + internal latent
+Totals [v1.1: solar gain added to sensible totals; it was an input that never reached a total]:
+  Q_s = Q_env_s + Q_solar + Q_oa_s + Q_int_s      (Q_int_s = people, lights and equipment, sensible)
+  Q_l = Q_oa_l + Q_int_l                          (latent)
   Q_total = Q_s + Q_l
   SHR = Q_s / Q_total
   Safety factor SF_hvac default 0.10 on total.
-  Supply air volume for a given supply-to-room ΔT_s (input, default 10 K):
-    V̇_sup (m³/s) = Q_s · (1 + SF) / (ρ · 1.006 · ΔT_s)       (sensible-only sizing)
+  [v1.1] Supply air is sized on the ROOM sensible gain. The outdoor-air sensible load is removed at the AHU coil, so it is reported separately:
+    Q_room_s = Q_env_s + Q_solar + Q_int_s
+    V̇_sup (m³/s) = Q_room_s · (1 + SF) / (ρ · 1.006 · ΔT_s)     (ΔT_s = supply-to-room difference, default 10 K)
+    Q_coil_s = Q_oa_s + Q_room_s (for the coil sizing display)
   Air changes per hour for a room:  ACH = V̇_sup · 3600 / V_room.
+  [v1.1] Solar gain is a user input in kW. The app does not compute it in v1. Warn that the value must come from a CLTD/SHGC calculation.
+  [v1.1] Roof excess temperature (sol-air) is a user input, not a computed sol-air value. Warn about this.
 
 Warnings: SHR < 0.5 or > 0.95 "unusual SHR, check latent sources"; V̇_oa > V̇_sup "outdoor air exceeds supply air".
 
@@ -157,7 +183,10 @@ Ti=24, RHi=50, To=40, RHo=35.
 Walls: U=0.45, A=60, T_ext=To. Roof: U=0.35, A=100, T_ext=To+10 (roof sol-air simplification, user input).
 Glazing: U=2.8, A=20, T_ext=To (solar gain input 3.0 kW).
 Outdoor air 0.2 m³/s. People 10. Lights 12 W/m² on floor 100 m². Equipment 1.5 kW sensible.
+[v1.1] Room height H = 3.0 m, so V_room = 300 m³ (needed for ACH, which was missing in v1.0).
+Roof excess temperature stays +10 K as an example value only. Solar gain 3.0 kW (input).
 ΔT_s = 10 K. SF = 0.10.
+Literal reading for check: Q_env_s = 2.238 kW, Q_oa_s ≈ 3.83 kW, Q_int_s = 3.4 kW. Without solar Q_s ≈ 9.44 kW. With solar Q_s ≈ 12.44 kW (the reported value in v1.1).
 
 ### 3.2 Cleanroom air-change and recovery (`UA.calc.loads.cleanroom`)
   ACH = 3600·V̇_sup / V_room (V̇_sup in m³/s)
@@ -184,14 +213,19 @@ Warnings: PF_total < 0.9 "power factor low: consider correction"; η entered as 
 ### 4.2 Transformer
   Target loading LF default 0.80 (basis: typical design loading, editable).
   S_req = S_total / LF
-  Standard rating = smallest value in [50, 100, 160, 250, 400, 630, 800, 1000, 1250, 1600, 2000, 2500] kVA
-  with rating ≥ S_req. Basis: common preferred rating list, verify with your utility and standard.
+  Standard rating = smallest value in [50, 100, 160, 200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500] kVA
+  with rating ≥ S_req. [v1.1: 200, 315 and 500 kVA added; they appear in many catalogues.]
+  Basis: ASSUMPTION, a common rating list. The procurement or utility standard in use governs. Cite it when known.
   Actual loading = S_total / rating.
-  Full-load current (3-phase, V_LL): I = S / (sqrt(3)·V_LL)   (V_LL default 400 V).
+  [v1.1] Full-load current (3-phase, V_LL): I = S_VA / (sqrt(3)·V_LL), with S in VA (kVA × 1000). Units: Example D gives 42.77 A from 29.6 kVA ÷ (√3 × 400 V). Using kVA directly would give 0.043 A, which is wrong.
+  (V_LL default 400 V; confirm the site supply voltage.)
 
 ### 4.3 Voltage drop
   ΔV = sqrt(3)·I·L·(R·cos φ + X·sin φ)  with R, X in Ω/km input (no internal cable table in v1), L in m. Use L/1000 for km.
-  ΔV% = ΔV / V_LL · 100. Warning if ΔV% > 3 ("check against your installation limit").
+  ΔV% = ΔV / V_LL · 100.
+  [v1.1] Inputs: I = load current from S_total, and φ from PF_total (plain reading). The corrected-PF case is a separate result.
+  [v1.1] The 3 % check is a branch-limit check, not a standard limit. Label it so.
+  [v1.1] Not checked in v1 (show as a note, not a result): motor starting current and voltage dip (a direct-on-line start of the 11 kW compressor draws several times full-load current), short-circuit and protection coordination, harmonics from VSDs, earthing and arc flash.
 
 ### 4.4 Power factor correction
   Q_c = P·(tan φ1 − tan φ2)   kVAr; φ1 from PF_total; φ2 from target PF (default 0.95).
@@ -213,7 +247,9 @@ Lumped model, time step dt (s), Euler integration. Air-only thermal capacity def
 
 Temperature:
   C_th (kJ/K) input; default = ρ·V·1.006 + C_struct (C_struct input, default 0 for air-only)
-  dT/dt = (Q_heat − Q_cool + Q_gain − UA·(T − T_out)) / C_th        [K/s, kW / kJ/K]
+  dT/dt = (Q_heat − Q_cool + Q_gain − UA·(T − T_out) + ṁ_vent·1.006·(T_out − T)) / C_th   [K/s, kW / kJ/K]
+  [v1.1] The ventilation sensible term (ṁ_vent · 1.006 · (T_out − T)) was missing. The humidity equation already had the ventilation flow. Set V̇_vent = 0 in Examples E and F so their analytic checks stay valid.
+  [v1.1] Stability of explicit Euler: dt < 2·C_th / (Kp + UA) approximately. The UI computes this and warns when dt exceeds it. Example E: 2 × 60 / 3.6 = 33 s, so dt = 1 s is stable.
 
 Humidity ratio W (kg/kg dry air):
   M_air = ρ·V                   (kg)
@@ -221,7 +257,7 @@ Humidity ratio W (kg/kg dry air):
   dW/dt = (ṁ_vent·(W_out − W) + ṁ_hum − ṁ_dehum) / M_air     (ṁ_hum, ṁ_dehum in kg/s)
   RH = psychro RH from (T, W)
 
-Controllers (PI, anti-windup by clamping output):
+Controllers (PI). [v1.1] Anti-windup is CONDITIONAL INTEGRATION: the integrator stops while the output is saturated and the error would push it further into saturation. Clamping the output alone is not anti-windup (in Example E the integral grows to about 3.6 × 10⁴ K·s without this rule).
   Cooling: e_c = T − T_sp_c ; u_c = clamp(Kp_c·e_c + Ki_c·∫e_c dt, 0, Q_cool_max)
   Heating: e_h = T_sp_h − T ; u_h = clamp(Kp_h·e_h + Ki_h·∫e_h dt, 0, Q_heat_max)
   Humidity: e_rh = RH − RH_sp ; if e_rh > 0: ṁ_dehum = clamp(Kd·e_rh, 0, ṁ_dehum_max);
@@ -244,7 +280,13 @@ V=50 m³, C_th=60 kJ/K, UA=0.6 kW/K, T_out=32 °C, Q_gain=6 kW (constant), T_sp_
 Kp_c=3 kW/K, Ki_c=0.02 kW/(K·s), Q_cool_max=10 kW, Q_heat_max=5 kW, initial T=28 °C, dt=1 s, duration 3 h.
 The PI output sits at the cap of 10 kW. Steady state is set by the energy balance:
   Q_cool_max = Q_gain + UA·(T_out − T_ss)  →  T_ss = T_out − (Q_cool_max − Q_gain)/UA = 32 − 4/0.6 = 25.33 °C.
-Expected: T settles at 25.33 °C (±0.05 K), the room never reaches 22 °C, Q_cool = 10 kW after ~1 h.
+Expected: T settles at 25.33 °C (±0.05 K), the room never reaches 22 °C. [v1.1] Q_cool = 10 kW from t = 0 (demand 18 kW at T = 28 °C, clamped at the 10 kW cap).
+This case is a SATURATION check. P-only and PI give the same answer here, so it cannot test integral action. Example F does that.
+
+### 5.1b Example E2, P-only, unsaturated [v1.1, added by consultant review]
+Same as E but Q_gain = 2 kW, Q_cool_max = 20 kW, Ki = 0 (P-only).
+Steady state: T_ss = (Q_gain + UA·T_out + Kp·T_sp)/(UA + Kp) = (2 + 19.2 + 66)/3.6 = 24.22 °C.
+Expected: T settles at 24.22 °C (±0.05 K), with an offset from the 22 °C set point. Steady Q_cool = Kp·(T_ss − T_sp) = 6.67 kW.
 
 ### 5.2 Example F, BMS room, unsaturated (analytic check)
 Same as E but Q_gain = 2 kW and Q_cool_max = 20 kW. Expected: T → 22.0 °C with integral action (±0.05 K) within 3 h,
