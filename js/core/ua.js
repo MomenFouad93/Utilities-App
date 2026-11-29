@@ -73,6 +73,9 @@
       .replace(/,/g, '.')
       .replace(/٫/g, '.');
     if (s === '') return NaN;
+    // "1,000" or "12,345.6" is ambiguous (thousands separator or decimal comma). Reject it, so the
+    // field shows its invalid-number message instead of being read 1000x too small (review defect 1).
+    if (/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(String(v).trim())) return NaN;
     return Number(s);
   };
   // Engineering display: Latin digits, fixed decimals, dash for missing values.

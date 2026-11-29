@@ -237,6 +237,7 @@
     if (isFinite(tRoomFrost) && tSurf < tRoomFrost) {
       warnings.push({ key: 'coldroom.warn.joint', vars: { ts: round3(tSurf), tf: round3(tRoomFrost) } });
     }
+    if (v.uDoor === null || v.uFloor === null) warnings.push({ key: 'coldroom.warn.uPlaceholder', vars: { u: round3(U) } });
     if (v.copEst === null) warnings.push({ key: 'coldroom.warn.copMissing', vars: {} });
     else warnings.push({ key: 'coldroom.warn.copPlaceholder', vars: {} });
 

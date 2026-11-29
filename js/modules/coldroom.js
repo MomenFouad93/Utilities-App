@@ -180,7 +180,9 @@
       'coldroom.warn.frost': 'الغرفة تحت 0 °C: تحقق من رفع الأرضية بسبب الصقيع، وتسخين الأرضية، وعزلها.',
       'coldroom.warn.joint': 'سطح اللوح ({ts} °C) أبرد من نقطة الصقيع للغرفة ({tf} °C). الوصلات والأركان أبرد، ولم تُحسب.',
       'coldroom.warn.copMissing': 'COP_est غير مُدخل، لذلك لم يُحسب P_elec.',
-      'coldroom.warn.copPlaceholder': 'COP_est قيمة مؤقتة (placeholder)، وليست بيانات تصميم.',
+      'coldroom.warn.copPlaceholder': 'P_elec يعتمد على COP المُدخل. يجب أن يكون تقييم الجهاز عند ظروف التصميم، وليس قيمة عامة.',
+      'coldroom.warn.uPlaceholder': 'U_door أو U_floor غير مُدخل: استُخدم U_panel = {u} W/m²K كقيمة مؤقتة. أدخل القيمة الفعلية للباب والأرضية.',
+      'coldroom.disclaimer': 'حسابات إرشادية للتصميم الأولي. راجعها مهندس مختص قبل الشراء أو التركيب.',
       'coldroom.step.U': 'معامل انتقال اللوح',
       'coldroom.step.wall': 'صافي مساحة الجدران',
       'coldroom.step.door': 'حمل الباب',
@@ -317,7 +319,9 @@
       'coldroom.warn.frost': 'Room below 0 °C: check floor frost heave, and whether floor heating or floor insulation is needed.',
       'coldroom.warn.joint': 'Panel face ({ts} °C) is colder than the room frost point ({tf} °C). Joints and corners are colder and are not calculated.',
       'coldroom.warn.copMissing': 'COP_est not entered, so P_elec is not calculated.',
-      'coldroom.warn.copPlaceholder': 'COP_est is a placeholder, not design data.',
+      'coldroom.warn.copPlaceholder': 'P_elec uses the COP you entered. It must be the rating at design conditions, not a generic value.',
+      'coldroom.warn.uPlaceholder': 'U_door or U_floor not entered: U_panel = {u} W/m2K is used as a placeholder. Enter the actual door and floor values.',
+      'coldroom.disclaimer': 'Preliminary design estimates. A qualified engineer must review them before purchase or installation.',
       'coldroom.step.U': 'Panel U-value',
       'coldroom.step.wall': 'Net wall area',
       'coldroom.step.door': 'Door load',
@@ -523,6 +527,7 @@
 
       function render(input, res) {
         out.innerHTML = '';
+        out.appendChild(UA.warnings([UA.t('coldroom.disclaimer')], 'info'));
         if (res.warnings.length) out.appendChild(UA.warnings(res.warnings.map(msg), 'warn'));
         out.appendChild(UA.card(UA.t('coldroom.res'),
           UA.resultTable([

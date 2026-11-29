@@ -263,8 +263,76 @@ Checked against the v1.1 text of docs/SPEC.md (no js/ or tests/ read). tests/fix
 - Fixture group productLoad holds these values.
 - Still open in v1.1 text: section 3.2 retains the "hours?" wording; the section 3.1 Q_oa_s figure (3.83) should read 3.80; the section 1 check should read 38.55.
 
+## Phase 2: code review
+
+Scope: tests/consultant.test.js (new, loads the engine through tests/load-engine.js, one test per fixture entry, tolerance_abs from the fixture). Run with `node --test tests/consultant.test.js`. Engine files js/calc/*.js, UI text in js/modules/*.js, js/core/ua.js, and js/cad/editor.js strings were read. No js/ file was edited and git was not run.
+
+### Test results
+
+| Example | Fixture entries | PASS | FAIL | Engine | UI |
+|---|---|---|---|---|---|
+| Psychrometrics (SPEC 1) | 7 | 7 | 0 | PASS | PASS |
+| Example A, cold room (2.7) | 27 | 27 | 0 | PASS | FAIL (items 2, 4, 5) |
+| Example B, HVAC block (3.1) | 22 | 22 | 0 | PASS | FAIL (item 4) |
+| Example C, cleanroom (3.2) | 3 | 3 | 0 | PASS | PASS |
+| Example D, electrical (4.5) | 14 | 14 | 0 | PASS | PASS (item 6) |
+| Examples E, E2, F, BMS (5) | 12 | 12 | 0 | PASS | PASS (item 7) |
+| Example G, CAD sheet (8.1) | 8 | 8 | 0 | PASS | PASS (item 8) |
+| Product load branches (2.4) | 6 | 6 | 0 | PASS | PASS |
+| Total | 99 | 99 | 0 | | |
+
+Seven structural tests (null P_elec without COP, envelope warning absent at 33 %, defrost and COP-missing warnings, product branch labels and clamp warning, low-PF warning, E saturation, fixture coverage guard) also pass.
+
+No engine mismatches. The tightest margins, with hand checks:
+- Example E2 settle time: engine 70 s, fixture 72.1 s, tolerance 3 s. The Euler step factor is 1 - 3.6/60 = 0.94, and the first step with 3.778 x 0.94^k <= 0.05 is k = 70. The fixture source text says Euler gives 71 s; that note is wrong (72.1 s is the continuous value).
+- Example E settle time: engine 396 s, fixture 397.7 s (100 ln 53.3), tolerance 5 s. Matches its note.
+- Example F settle time: engine 596 s, fixture 596 s. The fixture does not state the band; the test uses +-0.05 K, which reproduces the value (slow pole s = -0.00620 1/s gives about 597 s by hand).
+
+Some fixture entries are not direct engine outputs and the test derives them: Q_s without solar (Q_s - Q_solar), V_room (recovered from V_dot x 24 / N_day), Q_trans_share, walls incl. door (sum), the 10000/50 length (scale arithmetic lives in editor.js, which is DOM-bound), sheet mm (MediaBox / PT_PER_MM), and two input echoes (U_floor, V_dot_oa). Example inputs are copied inline from js/examples/*.js (values checked against those files).
+
+### Defects, ranked
+
+1. High. js/core/ua.js, UA.num: commas are converted to decimal points, so "1,000" reads as 1 (checked: UA.num("1,000") returns 1). A thousands separator makes the input 1000 times too small with no warning. For m_day, product load falls 1000 times; the noProduct warning only fires at zero. Fix: reject a comma followed by exactly three digits with no decimal point.
+2. High. Cold room: blank U_door and U_floor silently take U_panel (0.22 W/m2K). The engine emits no warning for this and the results never show it, although Example A leaves U_door blank. Fix: emit a placeholder warning in js/calc/loads.js and render it.
+3. High-medium. js/modules/home.js (home.howto1) says "Every value has a unit ... each one shows its basis." Not true: dimensionless inputs (SF, PF, SHR, duty) and most BMS settings have no basis line. Reword to say estimates are marked where a basis note is given.
+4. Medium. No disclaimer on the cold room or block HVAC results. Electrical and BMS render one. Add the same kind of preliminary-values line.
+5. Medium. coldroom.warn.copPlaceholder ("COP_est is a placeholder, not design data") fires whenever COP_est is entered, including a rated value typed by the user. Reword to say P_elec uses the entered COP, which must be the rating at design conditions.
+6. Low-medium. Electrical: the 3 % voltage-drop limit is shown as a "branch-limit check" with no source. electrical.vdrop.loadNote is defined but never rendered. V_LL has no help text.
+7. Low. BMS: "Time to enter setpoint band" measures entry to the control deadband, not a settling band. The coil note does not say clearly what is ignored.
+8. Low. CAD PDF note: the scale check is the guard, but nothing tells the user to print at 100 % and not fit-to-page.
+9. Low, fixture. expected.json states the E2 Euler time as 71 s (engine 70 s) and does not state the Example F band.
+
+SPEC v1.1 warnings checked in the UI: floor frost (coldroom.warn.frost, room below 0 C), COP placeholder, E_def = 0, T_out site design, N_day estimate, joint temperature (conditional), solar and sol-air inputs, motor start / short circuit / arc flash / harmonics / earthing as "not checked" notes, cleanroom ISO 14644-3 basis line (clean tab only), BMS dt stability, dehumidification coil note (only when dehumidification occurs). All present.
+
+### Verdict by section
+
+- Psychrometrics: ship.
+- Example A, cold room: fix first (items 2, 4, 5).
+- Example B, HVAC block: fix first (item 4).
+- Example C, cleanroom: ship.
+- Example D, electrical: ship; fix item 6 in the next pass.
+- Examples E, E2, F, BMS: ship; fix item 7 in the next pass.
+- Example G, CAD: ship; item 8 optional.
+- Product load: ship.
+- Home page, number input, shell: fix first (items 1 and 3).
+
+Coverage limits: js/modules/qualification.js was checked for claims only (its note says the protocol is not a compliance certificate). The CAD module was checked for scale, PDF and footprint text, not for every label.
+
 ## Items the main session should note
 
 - The SPEC issues are gaps or errors in the basis document, not implementation bugs. Confirm them, or correct SPEC.md, before the calc owners build to it.
 - The fixture follows SPEC v1.1 for the reported values. Alternates kept: Example D after-correction current and voltage drop, the without-solar check in Example B, and the product-load branch 2 and 3 checks (group productLoad), which exercise the corrected specific-heat assignment in issue 2. Example A still uses only branch 1.
 - Psychrometric check of 42.9 kJ/kg (issue 1) is the only wrong reference value in section 1. The remaining reference values match the formulas.
+
+## Phase 2: lead fixes applied
+
+Applied by the lead after the Phase 2 review. Regression tests: tests/review-fixes.test.js. Full suite: 205 tests pass. Self-test: PASSED on all sections.
+
+- Defect 1 (UA.num thousands separator): fixed. "1,000" and "12,345.6" now return NaN, so the field shows its invalid-number message. Decimal comma ("1,5") still works.
+- Defect 2 (placeholder door/floor U): fixed. Cold room emits coldroom.warn.uPlaceholder when U_door or U_floor is blank.
+- Defect 3 (home text overclaim): fixed. The text now limits the basis claim to defaults based on an estimate.
+- Defect 4 (no disclaimer on cold room or block HVAC): fixed. Both pages show the preliminary-values line.
+- Defect 5 (COP wording): fixed. A typed COP is described as the rating at design conditions, not a placeholder.
+- Also fixed: BMS step labels had no translations and the BMS thermal formula omitted the ventilation term (found in the QA pass).
+
+Open, low priority (defects 6 to 9): electrical voltage-drop limit has no source note and vdrop.loadNote is never rendered; BMS band-entry label wording; CAD PDF print-at-100 % note; expected.json E2 Euler note (71 s, engine 70 s) and the unstated Example F band.

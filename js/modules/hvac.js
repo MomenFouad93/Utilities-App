@@ -124,6 +124,7 @@
       'hvac.r.trec': 'زمن الاسترجاع t_rec',
       'hvac.r.trecMin': 'زمن الاسترجاع بالدقائق',
       'hvac.basis': 'النموذج: مزج مثالي (well-mixed)، ولا يغني عن طرق الاختبار في ISO 14644-3.',
+      'hvac.disclaimer': 'حسابات إرشادية للتصميم الأولي. راجعها مهندس مختص قبل الشراء أو التركيب.',
       'hvac.step.env': 'حمل الغلاف المحسوس',
       'hvac.step.oa': 'حمل الهواء الخارجي الكلي',
       'hvac.step.oas': 'الهواء الخارجي المحسوس',
@@ -223,6 +224,7 @@
       'hvac.r.trec': 'Recovery time t_rec',
       'hvac.r.trecMin': 'Recovery time in minutes',
       'hvac.basis': 'Model: ideal well-mixed. Not a substitute for ISO 14644-3 test methods.',
+      'hvac.disclaimer': 'Preliminary design estimates. A qualified engineer must review them before purchase or installation.',
       'hvac.step.env': 'Envelope sensible load',
       'hvac.step.oa': 'Outdoor air total load',
       'hvac.step.oas': 'Outdoor air sensible',
@@ -354,6 +356,7 @@
       }
 
       function renderBlock(res) {
+        out.appendChild(UA.warnings([UA.t('hvac.disclaimer')], 'info'));
         var steps = res.steps.map(function (s) { return Object.assign({}, s, { label: UA.t(s.label) }); });
         var rows = [
           { label: UA.t('hvac.r.env'), value: res.qEnv, unit: 'kW', digits: 2 },
