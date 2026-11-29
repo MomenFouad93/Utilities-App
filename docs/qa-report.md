@@ -1,0 +1,289 @@
+# QA report: Utilities Engineering App
+
+**Date:** 2026-11-29
+**Tester:** independent QA agent. I did not build this app.
+**Builds tested:**
+- `index.html`, loaded from file://.
+- `dist/utilities-app.html`, loaded from file://. Before testing I rebuilt it into /tmp with a copy of `scripts/build-single.js`. The copy is byte-identical to the committed `dist/`, so the dist is current with the sources.
+
+**Method:**
+- Headless Google Chrome driven over the DevTools Protocol from Node 22.
+- Page hooks recorded print, downloads, toasts, uncaught errors and unresolved `UA.t` keys.
+- Canvas input used real `Input.dispatchMouseEvent` and `Input.dispatchTouchEvent`.
+- Every section was tested in Arabic and English, at 1366x768 and 390x844.
+
+Scripts are in `/tmp/qa-scripts` and raw results in `/tmp/qa-out`. Both are temporary and live outside the repo. I edited no app file.
+
+## Summary verdict
+
+**Not ready for delivery: 1 critical and 5 major defects.**
+
+The app is stable. Across about 1,500 scripted actions there were:
+- zero JavaScript exceptions;
+- zero console errors;
+- zero dialogs;
+- zero raw i18n keys.
+
+No NaN, Infinity or `undefined` appeared anywhere in the UI. Every button does something, except ones that are correctly disabled or already in their target state. The CAD section passed every test I ran. Psychro, HVAC, electrical and BMS computed all examples correctly and rejected bad input with clear messages.
+
+Defects that block delivery:
+- **Critical:** The cold room panel take-off can't be used. Its panel-width input is never rendered, so no take-off can be computed from the UI.
+- **Major:**
+  - The app opens on Drawing (CAD) instead of Home, and Home is the last nav link.
+  - Four Qualification defects:
+    - The type and phase selects show the wrong values after loading an example.
+    - Two design-basis values never fill in.
+    - The free-text fields open a numeric keypad on phones.
+    - The printed protocol on A4 cuts off the Verdict, Signed-by and Date columns.
+
+The built-in self-test (`?selftest=1`) reports `SELFTEST PASSED` on both builds even though the take-off defect is present. It does not detect missing inputs, so it can't serve as a release gate.
+
+| Severity | Count |
+|---|---|
+| Critical | 1 |
+| Major | 5 |
+| Minor | 12 |
+
+`node --test tests/*.test.js`: 219 tests, 219 pass, 0 fail, 0 skipped (about 1.0 s).
+
+## Defect table
+
+| ID | Sev | Section | Steps to reproduce | Expected | Actual | Evidence |
+|---|---|---|---|---|---|---|
+| D01 | Critical | Cold room | 1. Open `#coldroom` (either build, either language).<br>2. Load example A (or keep the defaults).<br>3. Click Calculate.<br>4. Scroll to "Panel take-off". | A panel-width field appears. Entering 1.15 m gives the take-off counts. | The card contains only the note "Enter the panel width to compute the take-off." There is no input (`#cr-pw` is absent, 0 inputs in the card), so the take-off can never be computed. The task's 1.15 m check can't be run from the UI. Engine-only check: `UA.calc.takeoff.panels({L:10,W:10,H:3,pw:1.15,doorW:1.2,doorH:2.1})` returns 35 wall, 9 ceiling and 9 floor panels, 327.75 m², U-profile 38.80 m, junction 40.00 m, door 2.52 m². These are correct. | Cause: `js/modules/coldroom.js` `takeoffCard()` appends the field to `body` (line 612) and then calls `redraw()` (line 616). `redraw()` starts with `body.innerHTML = ''` (line 581), which deletes the field. Card HTML: `<section class="card"><h2>Panel take-off</h2><div class="stack"><ul class="alerts alerts-info">…` with no input. Data: `/tmp/qa-out/t2-*.json` → `R.coldroom.takeoffInputs = 0`. |
+| D02 | Major | Shell / Home | Open `index.html` or the dist file with no hash. | Home is the landing page and the first nav link. The contract gives `home` order 0. | The app opens on `#cad` (Drawing). Home is the last nav link. At 390 px it is off-screen in the horizontally scrolling nav, and at 1366 px in English it sits at x = 1452–1536 (viewport 1366). An unknown hash such as `#nope` also shows CAD. | `js/core/ua.js:22`: `(a.order \|\| 99)` turns order 0 into 99. Runtime order: `cad:10,…,qualification:70,home:0`. |
+| D03 | Major | Qualification | 1. Open `#qualification`.<br>2. Pick "Example: electrical, OQ".<br>3. Click Load example. | The System type select shows Electrical and the Phase select shows OQ, matching the table. | The selects still show Cold room / IQ. The table shows the EL-OQ rows and the CSV file name is `protocol-electrical-OQ.csv`, so the screen contradicts the data. Reloading the page corrects it. | `sysSel` and `phaseSel` are built once outside `render()` (`qualification.js:250-259`). Before reload: `{type:"coldroom", phase:"IQ", firstId:"EL-OQ-01"}`. After reload: `{type:"electrical", phase:"OQ"}`. |
+| D04 | Major | Qualification | 1. Open `#electrical` and `#bms` (both calculate on open).<br>2. Open `#qualification`.<br>3. Choose System type Electrical, then BMS. | "Transformer rating" and "Max deviation" show the calculated values. | Both always show "Not calculated yet. Open section", in the value column with the unit kVA or K and no link. Demand (S_total) does fill in. | `qualification.js:155-156` reads `transformer` and `maxDev`. Electrical stores `S_rating` (`electrical.js:341`). BMS stores `T_final`, `Qcool_*`, `energy_cool_kWh` and `alarm_events`, but no `maxDev`. |
+| D05 | Major | Qualification (mobile) | 1. Open `#qualification` on a phone.<br>2. Tap Project name, System tag or URS reference. | A text keyboard opens. | The fields carry `inputmode="decimal"`, so phones show a numeric keypad. On iOS that pad has no letters, so the project name and tag can't be typed. | They use `UA.field` (`qualification.js:268-270`), which hard-codes `inputmode: 'decimal'` (`ua.js:123`). Checked: `#q-project.getAttribute('inputmode') === "decimal"`. |
+| D06 | Major | Qualification print (also refrigeration print) | 1. Open `#qualification`.<br>2. Click "Print / save as PDF". I emulated this with `Page.printToPDF` at A4 portrait. | The protocol prints with every column, without app chrome. | The Verdict, Signed by and Date columns are missing from the printed PDF (the table has min-width 720 px inside a scroll wrapper). The nav bar with its scrollbar, the language button and all buttons are printed too. There is no `@media print` rule in any CSS file. The refrigeration print is 4 pages of the full form, including buttons. | `/tmp/qa-out/print-qualification.pdf`: `pdftotext` finds no "Verdict" or "Signed". Screenshot: `/tmp/qa-out/printQ-1.png`. `grep "@media print" css/*` finds nothing. |
+| D07 | Minor | Refrigeration | 1. Use a fresh state, or load example R3 (which has no catalog).<br>2. Click "Download results CSV". | Either no download with a message, or a file with data. | `refrig-selection.csv` downloads at 51 bytes: BOM plus header only. An error is shown in the section, but the empty file is still downloaded. The CSV also covers only the selection table, not swept volume, coils, audit or project fields. | Log entries "refrig: CSV on fresh state" and "R3 CSV (no catalog)": 51 B. The R1 CSV has 3 data rows (202 B). |
+| D08 | Minor | Refrigeration | 1. Load example R3.<br>2. Click "Calculate evaporator and condenser". | The condenser heat Qk = 13.5 kW is shown with the condenser result. | Section 2 shows only area (62.50 m² evaporator, 45.00 m² condenser), air flow and ACH. Qk 13.50 kW appears only in section 4's summary, and only after clicking Print. | R3 section text and report text in `t2-index-en.json`. |
+| D09 | Minor | Refrigeration | Example R1 with maximum coverage set to −5, or example R2 with superheat lower target 20 (upper is 15). | A validation error. | The negative value is accepted. Every model, including SA-10 at 113 %, is shown as "Oversized", with the warning "No model between 100 % and -5 %". Min greater than max is accepted: "Superheat 8 K is outside the target (20 to 15 K)". | `R.refrig.invalid` in `t2-*.json`. |
+| D10 | Minor | Refrigeration, electrical | Clear evaporator K, condenser ΔT, P_elec or T0 (refrigeration), or enter target PF 1.2 (electrical). | The message names the field as labelled on screen. | Messages use engine variable names: "Invalid or non-positive value: K / dT / dTair / P / Q", which are the same for evaporator and condenser, and "PF2 is not valid or out of range", while the label is "Target PF for correction". "Non-positive" is also wrong for blank T0 or Ts, because negative temperatures are valid (R2 uses T0 = −10). The same happens in Arabic. | `R.refrig.invalid` and `R.electrical.invalid`. |
+| D11 | Minor | BMS | Set V to blank, `abc` or `1,000` (or C_th to `1,000`) and click Run. Separately, set dt to 1000. | "must be a valid number". For dt, a stability message. | "V must be greater than 0." (and "C_th must be greater than 0.") for text input. The key `bms.err.num` exists but isn't used for these. dt = 1000 gives "Humidity calculation is not valid for these values." instead of the dt-limit guidance (limit 33.3 s). | `R.bms.invalid`. |
+| D12 | Minor (needs engineering review) | Cold room | Example A (T_room −20 °C) → Calculate → "Negative room notes". | The note matches the engine's freezing condition. | Note 3 reads "Check that T_fp is below T_room". The engine counts latent and freezing load only when T_fp > T_room (`loads.js:193`), so the note appears to state the inverse. Arabic `coldroom.neg.3` says the same. | `coldroom.js:370, 393` |
+| D13 | Minor | Arabic UI | Switch to Arabic and visit each section. | All UI text is in Arabic, except engineering notation. | Still in English:<br>- The footer disclaimer and brand name ("Utilities Engineering"), which are static in `index.html`.<br>- The CAD example names (G and L).<br>- The Qualification basis labels: Demand, Transformer rating, Design load, Envelope load, Total load, Supply air, Max deviation.<br>- The Qualification CSV headers "ID" and "Test", and the test descriptions in the CSV, which always use the English text `r[2]`. | `t7-arabic-leaks` output and `qualification.js:153-157, 322-325` |
+| D14 | Minor | Electrical, BMS | 1. Change V_LL to 380 (electrical) or V to 77 (BMS).<br>2. Reload the page. | Inputs are kept, as in the other sections. | Values reset to example D and E (400 and 50). They survive navigation and language switches, which use in-memory state, but not a reload. Psychro, cold room, HVAC, refrigeration, qualification and CAD all keep their inputs. The UI makes no claim either way, but a typed load schedule is lost on reload. | `t6-index.json` → `reload` |
+| D15 | Minor | Electrical | Click "Add load". | The new row is added and the existing results stay. | All results are replaced by "Row 6: kW_out must be a number, 0 or more." until a kW value is typed. | `R.electrical.afterAdd` |
+| D16 | Minor | All calculation sections | Compare displayed results with input rules. | Consistent number formats. | Results show comma thousands separators (5,964 m3/h; 2,338.8 Pa; 10,800 steps), but inputs reject "1,000" and read "20,5" as 20.5. A value copied from a result back into a field is rejected. Units are also mixed in the steps: m3/h and m³/h, degC and °C, m2 and m². | Psychro steps, refrigeration R3 text |
+| D17 | Minor | Nav (desktop) | Open in English at 1366 px. | All section links visible. | The nav content is 1546 px wide in a 1351 px box. The last links need horizontal scrolling of the nav bar, with only a thin scrollbar as a cue. Home (D02) is the one fully hidden. | Nav link rects in `t10`/debug output |
+| D18 | Minor | Cold room | Example A with T_room = 30 (above T_out 25) → Calculate. | A warning that the room is warmer than ambient, or rejection. | The result is accepted with envelope load −0.47 kW and Q0 2.11 kW. The warning list includes "No product load entered (product mass or load is zero)" even though m_day is 1000. | `R.coldroom.invalid["#cr-tRoom=30"]` |
+
+## Requested checks: results
+
+1. **Navigation, both builds, both languages, both viewports:**
+   - Every nav link reached its section, with the correct hash and active state.
+   - No section was blank (shortest was psychro, about 330 characters before calculating).
+   - 0 exceptions and 0 raw i18n keys, both from the `UA.t` hook and from a visible-text scan.
+   - `lang` and `dir` switch correctly (ar/rtl and en/ltr).
+   - See D02, D13 and D17.
+2. **Examples:** every example in every section was loaded, calculated and found finite. Results by section:
+   - **Psychro, R20:** W 0.007262, Tdp 9.27 °C, h 38.55 kJ/kg.
+   - **Cold room, A:** Q0 15.42 kW, design load 10.28 kW, U 0.222.
+   - **HVAC:** B gives 18.98 kW design load, V_sup 0.800 m³/s and ACH 9.6. C gives ACH 36.0 and recovery 7.68 min.
+   - **Electrical, D:** S_total 29.63 kVA, 50 kVA transformer, ΔV 0.71 % (pass), Q_c 5.14 kvar.
+   - **BMS:**
+     - E: T_final 25.333 °C, matching the example name.
+     - E2: 24.222 °C.
+     - F: 22.000 °C.
+     - Each draws 4 polylines with no NaN in the SVG points.
+   - **Refrigeration and Qualification:** see check 6 and D03.
+   - **CAD:**
+     - G: 10 entities.
+     - L: 14 entities.
+
+   Warnings render as text lists (`ul.alerts`).
+3. **Every button:** 126 buttons were clicked from a fresh reload, per section and state, for index EN, index AR and dist EN.
+   - Ten showed no visible effect, and each was expected:
+     - Undo and Redo while disabled;
+     - the Select tool or the Block tab when already active;
+     - Fit or Load example when the view or document was unchanged;
+     - Calculate compressor re-rendering an identical result.
+   - Downloads all had file names and content, except D07.
+   - Print was called by refrigeration and Qualification.
+   - The Qualification "Clear form" two-step reset works: the button changes to "Tap again to confirm", then clears the rows.
+4. **Invalid input** (blank, letters, `1,000`, negatives, out-of-range) on 4 to 11 fields per section:
+   - There were no crashes and no silent NaN.
+   - Psychro, cold room and HVAC show a field-level message plus a summary.
+   - Electrical and BMS show error lists.
+   - `1,000` is rejected everywhere, and `20,5` is read as 20.5.
+   - CAD numeric fields toast "Enter a positive value in mm" and revert.
+   - See D09, D10, D11 and D18 for message quality and gaps.
+5. **Cold room:**
+   - The take-off card appears but has no input (D01). The 1.15 m counts could only be checked at engine level, and they are correct.
+   - The negative-room notes appear at −20 °C and disappear at +2 °C.
+   - CSV export is 2,522 bytes, with inputs, results and the thickness table.
+6. **Refrigeration:**
+   - **R1:**
+     - SA-10 is selected at 112.5 % (displayed as "113 %"; 112.5 in the CSV).
+     - Vb is 16.39 m³/h.
+     - The cross-reference lists SA-10.
+   - **R2:** superheat 8.0 K and subcooling 4.0 K, with no warnings.
+   - **R3:**
+     - Evaporator 62.50 m², air 5,964 m³/h, ACH 19.9.
+     - Condenser 45.00 m².
+     - Qk 13.50 kW appears only in the report (D08).
+   - **CSV:** R1 has 3 data rows (D07 covers the empty case).
+   - **Print:** `window.print` was called once per click (D06 covers the printed output).
+7. **CAD**, tested in index EN at 1366, dist AR at 1366 and index EN at 390, with mouse and touch input:
+   - Room, wall, line and dimension (two taps), door, window, text, palette tap-to-place and palette drag-and-drop each added exactly one entity to the stored document.
+   - Delete-selected, rotate, undo, redo, Ctrl+Z, the delete tool, the move tool, pan drag, wheel zoom and the +/− buttons all work.
+   - Settings validation, grid, custom paper, layer visibility and the title block all persist.
+   - Exports:
+     - SVG files are 5.1 to 5.9 KB and parse as XML.
+     - PDF files are 6.8 to 9.4 KB, start with `%PDF-1.4`, end with `%%EOF`, and pass `qpdf --check`. `pdfinfo` reports A3 and 1 page.
+     - Rasterising the G-example PDF and my drawing's PDF showed the correct plan, title block and scale bar.
+     - JSON files are 2.1 to 4.2 KB.
+   - The JSON round trip through the file input restored 8 of 8 entities.
+   - A malformed JSON file shows "The file is not a valid drawing project (JSON)."
+   - The document survives a reload.
+8. **Layout at 390 px**, in both languages, after results render:
+   - No horizontal page overflow in any section (scrollWidth equals innerWidth).
+   - No element outside the viewport except inside scroll containers.
+   - No overlapping controls.
+   - No buttons smaller than 32 px.
+   - Data tables (electrical, refrigeration model table, Qualification) sit in `.table-wrap` scroll containers.
+   - Result tables (`.result-table`) have no wrapper, but none exceeds the width (302 to 339 px).
+   - The nav scrolls horizontally (D17).
+   - Screenshots: `/tmp/qa-out/shot-index-{ar,en}-<section>.png`.
+9. **Persistence:**
+   - Reload keeps form values in psychro, cold room, HVAC, refrigeration (including report text), Qualification (header, row criterion, verdict and date) and CAD.
+   - Electrical and BMS don't keep them (D14).
+   - The HVAC active tab isn't kept; it always reopens on Block load.
+   - The language choice, made by a real click on the toggle, persists across reload.
+   - Corrupt localStorage (bad JSON, wrong types) was tolerated in cold room, CAD, refrigeration and Qualification, with no exceptions.
+10. **Unit tests:** 219 tests, 219 pass, 0 fail.
+
+## Coverage: tested versus not tested
+
+**Tested:**
+- Everything listed above, on both builds, in AR and EN, at 1366 and 390.
+- Dist rebuild equivalence.
+- The default route and unknown hash.
+- The language toggle by a real mouse click.
+- Touch input via CDP touch events.
+- Long BMS run at the step limit: 997,200 steps in about 95 ms, with no freeze.
+- Printing via `Page.printToPDF`.
+
+**Not tested, or only partly tested:**
+- **Real print dialog and real saving to disk.** `window.print` and the download anchor were intercepted. Downloaded content was read from the Blob, and printed output was simulated with `Page.printToPDF` (Chrome, A4).
+- **Real iPhone or iOS Safari and Android devices.** Mobile was emulated with Chrome device metrics and touch emulation. The iOS keypad effect in D05 is inferred from `inputmode`, not observed.
+- **Cold room take-off counts through the UI** (blocked by D01). I verified them at engine level only.
+- **Other browsers** (Firefox, Safari) and GitHub Pages hosting. Only file:// was tested.
+- **Engineering correctness beyond the documented examples.** Values were compared with the example comments and SPEC figures quoted in the example files, not with an independent standard. D12 needs a domain owner's judgement.
+- **Screen readers and accessibility** were not audited beyond tap-target size.
+
+**Notes:**
+- A git worktree `/home/claude/ua-work` appeared during testing. Its code is identical to `/home/claude/utilities-app`; the only difference is an extra `docs/requirements-review.md`. All testing used `/home/claude/utilities-app`.
+- The built-in self-test passed on both builds despite D01. Don't use it as a release gate.
+
+---
+
+## Regression pass (3db34c7)
+
+**Date:** 2026-11-29
+**Scope:** I re-ran the first-pass scripts in `/tmp/qa-scripts`, plus new scripts for the new features (t13 to t16). I edited no app file and ran no git commands.
+
+The code tested is what is checked out in `/home/claude/utilities-app`, which the coordinator identified as commit 3db34c7. I didn't run git, so the commit hash itself is unverified. I rebuilt `dist/` into /tmp with a copy of the build script, and it is byte-identical to the committed `dist/utilities-app.html` (417,947 bytes).
+
+### Verdict
+
+**Almost ready. One new major defect blocks delivery.**
+
+- 17 of the 18 first-pass defects are fixed. D16 is partly fixed: two strings still use ASCII units.
+- All requested new features work as specified, in both languages and both builds.
+- Across the full re-run, on both builds, in AR and EN, at 1366 and 390, I found:
+  - 0 exceptions;
+  - 0 console errors;
+  - 0 dialogs;
+  - 0 raw i18n keys;
+  - no NaN or undefined in the UI;
+  - no dead buttons;
+  - no page overflow.
+- `node --test tests/*.test.js`: **234 tests, 234 pass, 0 fail, 0 skipped.**
+
+**The blocker is N1, introduced by the D06 print fix.** In the printed refrigeration report, the model selection and cross-reference tables collapse: the Capacity, Power, Vb and Status columns become about 22 px wide, and their values print one character per line. The selection result is unreadable on paper and in the PDF. This is likely a small CSS fix (see N1).
+
+| Status | Count |
+|---|---|
+| Fixed | 17 |
+| Partly fixed | 1 (D16) |
+| Not fixed | 0 |
+| New, major | 1 (N1) |
+| New, minor | 3 (N2, N3, N4) |
+
+### D01 to D18 re-test
+
+| ID | Status | Evidence |
+|---|---|---|
+| D01 | **Fixed** | The take-off card now has `#cr-pw` (1 input). With Example A and 1.15 m the result is 36 wall, 9 ceiling and 9 floor panels, 331.20 m², U-profile 38.80 m, junction 40.00 m and door 2.52 m². `1,15` gives the same result. The "Example H: 1.15 m panels" button sets pw = 1.15 and shows the same counts. Blank, `abc`, `0`, `-1` and `1,000` show "Enter the panel width to compute the take-off." Index and dist, AR and EN. |
+| D02 | **Fixed** | With no hash, the app opens on `#home` and Home is the first nav link. Order: `home:0,cad:10,…,qualification:70`. An unknown hash shows Home. Both builds. |
+| D03 | **Fixed** | After loading the Q2 example, the selects show Electrical and OQ, matching the EL-OQ rows, both before and after reload. |
+| D04 | **Fixed** | Electrical shows "Transformer rating 50.00 kVA". With BMS Example F, Qualification shows "Final simulated temperature 22.00 °C" and "Largest excursion after band entry 0.50 K". HVAC shows Air changes 9.59 1/h. The new type "Refrigeration circuit / compressor" (IQ 5 rows, OQ 4, PQ 2) shows Q0, compressor power and swept volume after a refrigeration calculation. Its CSV is `protocol-refrig-PQ.csv`. See N2 for one wording case. |
+| D05 | **Fixed** | `#q-project` now has `inputmode="text"`. |
+| D06 | **Fixed for Qualification** (see N1 for refrigeration) | The A4 PDF (`Page.printToPDF`) has all 7 columns (ID, Test, Acceptance criterion, Actual result, Verdict, Signed by, Date), and the nav, top bar and buttons are hidden. Under print media, no nav, header or button is visible in any section. |
+| D07 | **Fixed** | With no results, clicking CSV shows the toast "No results to export yet. Calculate at least one section." and downloads nothing. With results it downloads `refrigeration-results.csv`: R1 is 395 B, with Q0, best fit, Vb and the model rows. After R3 + R4 it includes the coil, Qk and heat-pump results. |
+| D08 | **Fixed** | The R3 condenser card shows "Heat rejected at the condenser 13.50 kW". |
+| D09 | **Fixed** | Maximum coverage −5 gives "Maximum accepted coverage must be 100 % or more." A superheat lower target of 20 above an upper target of 15 gives "Superheat: lower target must not be greater than Superheat: upper target." |
+| D10 | **Fixed** | Messages now use the on-screen labels, for example "Invalid or non-positive value: Evaporator heat transfer K", "Condenser temperature difference ΔT_k" and "Target PF for correction is not valid or out of range". A blank T0 gives "Enter a number: Evaporating temperature T0 (from gauge)". |
+| D11 | **Fixed** | Blank or `abc` V gives "V must be a valid number." `1,000` for C_th gives "C_th must be a valid number." dt = 1000 gives "The simulation diverged: dt = 1000 s is above the approximate stability limit 33.3 s … Reduce dt." |
+| D12 | **Fixed** | Note 3 now reads "If the product freezes in the room (T_fp above T_room), check that the latent heat and below-freezing cp are entered…". The Arabic note matches. |
+| D13 | **Fixed** | In Arabic, these are now translated: the footer, the brand ("تطبيق المرافق الهندسية"), the CAD example names, the Qualification basis labels, the CSV headers and the CSV test text. The Arabic scan only finds formula notation (Hyland-Wexler, the BMS stride formula), which is acceptable. |
+| D14 | **Fixed** | Electrical V_LL 380 and BMS V 77 survive a reload on both builds. All other sections still persist, and corrupt storage is still tolerated. |
+| D15 | **Fixed** | Adding a load leaves the results in place with no error alert. |
+| D16 | **Partly fixed** | The thousands separators are gone (5538, 2338.8, 10800), and units show m², m³/h and °C. Two strings still use ASCII: the psychro dew-point step formula "bisection -60 to 60 degC, tol 0.01 degC" (`js/calc/psychro.js:116`), and the cold room warning "U_panel = 0.222 W/m2K is used as a placeholder" (`js/modules/coldroom.js:325`). |
+| D17 | **Fixed** | At 1366 px in English every nav link fits, ending at x = 1129 of 1366. The labels are now "Refrigeration" and "Electrical". |
+| D18 | **Fixed** | T_room 30 above T_out 25 now warns: "Room temperature (30 °C) is not below outside (25 °C): the envelope load turns negative and this is not a cold room. Check the inputs." |
+
+### New features
+
+Each feature below was tested on index in EN and AR, and on dist in EN, unless noted otherwise.
+
+| Feature | Result | Evidence |
+|---|---|---|
+| Refrigeration section 3, heat pump, example R4 | **Pass** | Qh 13.50 kW, COP_c 2.86, COP_h 3.86, Carnot COP_h 6.26, share of Carnot 61.6 %, and 56.0 kWh/day. Tk −20 (below T0) gives "Condensing temperature must be above the evaporating temperature." With running hours blank, the other results are computed and energy per day shows "—". |
+| Coil air temperature inputs | **Pass** | R3 has `rf-coilTair=0` and `rf-condTair=35`. At 0 °C the evaporator air density is 1.292 kg/m³ and the air flow is **5538 m³/h**. At 35 °C the condenser air density is 1.146 kg/m³ and the air flow is 7029 m³/h. |
+| "Use Q0 from cold room" | **Pass** | Before any cold room calculation, an inline note says "No saved cold room result. Calculate the cold room first." and Q0 is unchanged. After the cold room calculation, the toast reads "Q0 = 15.81 kW taken from the cold room." and Q0 becomes 15.814, which is the cold room Q0 at outside RH 98 %. |
+| Electrical "Import cold room and refrigeration loads" | **Pass** | The first click adds 3 rows (5 → 8): refrigeration compressor (Sample A SA-10) 3 kW, evaporator fans 1.5 kW and cold room lighting 0.5 kW, with the toast "3 loads added…". The second click adds nothing (8 rows) and shows "The imported loads are already in the schedule." With nothing saved, the toast says "No saved results … Calculate them first." The per-item current column fills for every row (20.3, 3.2, 13.8, 4.6, 8.7, 5.1, 2.7 and 0.8 A), and the totals update (S_total 35.56 kVA). |
+| Warm-side condensation warning | **Pass** | Cold room Example A at outside RH 98 % shows "Outside panel face (24.566 °C) is colder than the outdoor dew point (24.662 °C): condensation risk on the panels…". At RH 50 % the warning is absent. |
+| `?lang=en` URL parameter | **Pass** (both builds) | `?lang=en#refrig` opens in English with ltr direction and stores the choice. A later load without the parameter stays English. `?lang=ar` switches to Arabic with rtl. `?lang=fr` is ignored. Note: while `?lang=en` stays in the URL, a manual switch to Arabic reverts to English on reload. This appears to be by design ("picks the language from the link"). |
+| Example H (take-off) | **Pass** | See D01. |
+| Qualification "Refrigeration circuit" | **Pass** | See D04. |
+
+### New defects
+
+| ID | Sev | Section | Steps to reproduce | Expected | Actual | Evidence |
+|---|---|---|---|---|---|---|
+| N1 | Major | Refrigeration print (also electrical print, EN) | 1. Open `#refrig`.<br>2. Load R1.<br>3. Click Calculate compressor.<br>4. Click "Print / save as PDF". I emulated this with `Page.printToPDF` at A4 portrait, and with print media at 794 px. | The model table prints readably. | The Model table and the cross-reference table collapse: Capacity kW, Power kW, Vb m³/h and Status are 20 to 23 px wide, and their values print one character per line (for example "A c c e p t e d" vertically). The selection result can't be read in the PDF. The same thing happens in the electrical load table in EN: the "I at full load" column is 26 px. Both languages are affected for refrigeration. | `/tmp/qa-out/print-refrig.pdf` page 3 and the screenshot `/tmp/qa-out/printR3-3.png`. The print-media scan found 24 cells under 30 px wide in refrigeration (EN and AR) and 6 in electrical (EN). Likely cause: `.result-table th { width: 40% }` (`css/app.css:124`) applies to every `th` of the multi-column `.result-table.data-table`. On screen this is masked by `white-space: nowrap` and the scroll wrapper, but the print rules (`css/app.css:179-180`) set `white-space: normal` and `width: 100%`. |
+| N2 | Minor | Qualification, BMS basis | 1. Run BMS Example E (the default).<br>2. Open Qualification and choose BMS. | When the band is never reached, the basis shows that the run happened (for example "Not reached", as the BMS section shows). | "Largest excursion after band entry: Not calculated yet. Open section", which tells the user to calculate something they already did. | `R.qual.type_bms` in `t2-*.json` (EN and AR) |
+| N3 | Minor | Home | Open Home in English. | "1 worked example". | "1 worked examples" (Psychrometrics, Cold room load). The badge text is hard-coded in `js/modules/home.js:59` instead of going through `UA.t`. | 390 px screenshot of Home |
+| N4 | Minor (cosmetic) | Qualification print | Print the protocol on A4. | Clean column headers and IDs. | The "Verdict" header breaks mid-word ("Verdic / t"), IDs wrap as "CR- / IQ- / 01", and empty date fields print the browser placeholder "mm/dd/yyyy". | `/tmp/qa-out/printQ2p-2.png` |
+
+### Regression sweep coverage
+
+| Suite | Builds | Languages | Viewport | Result |
+|---|---|---|---|---|
+| t1: nav, blank sections, raw keys, exceptions | index, dist | AR, EN | 1366, 390 | Clean in all 72 section loads |
+| t2: examples, calculations, invalid input, every named button, downloads | index, dist | AR, EN | 1366 | 281 actions per run. 0 exceptions, 0 console errors, 0 raw keys. Index and dist results are identical (0 diffs). |
+| t3: click every visible button from a fresh reload | index, dist | AR, EN | 1366 | 132 buttons per run. The only no-effect clicks were disabled Undo/Redo, an already-active Select tool or Block tab, Fit or Load example with an unchanged view, and an identical re-render. No dead buttons. |
+| t4: CAD (tools, drag, undo/redo, keyboard, settings, exports, JSON round trip, persistence) | index EN 1366, dist AR 1366, dist EN 390, index AR 390 | | | All pass. Every tool adds one entity. SVG files parse. PDFs pass `qpdf --check` and are A3. Round trip 8/8. |
+| t8: touch input / t12: rotate | dist | EN | 390 / 1366 | Touch works (pointerType "touch"). Rotate 0° → 180° after two clicks on the selected symbol. |
+| t5: layout. This run stops treating `overflow-x: hidden` ancestors as safe scroll containers, so clipped content is now flagged. | index, dist | AR, EN | 390, 1366 | No page overflow, no clipped or off-screen elements, no overlaps, no tap targets under 32 px. Result tables have no wrapper but fit (302 to 339 px at 390). |
+| t6: persistence and language toggle | index, dist | EN with AR toggle | 1366 | All sections persist, including electrical and BMS. The language persists. |
+| t13: print-media table check, t9: printToPDF | index | EN, AR / EN | A4 | D06 fixed. N1 and N4 found. |
+| t14: new features | index EN, index AR, dist EN | | 1366 | All pass |
+| t11: i18n key audit | index | | | 789 keys in AR and 789 in EN, none missing on either side, no empty values, matching placeholders. Every key literal in the calc and module code exists. |
+
+### Corrections to the first pass
+
+- **Rotate:** In the first pass, rotate was listed as working without a proper check, because the check read the wrong entity. It is now verified on both builds: the selected symbol's `rot` went 0 → 180 after two clicks.
+- **Correctness:** "Computed correctly" in the first pass is now backed by `tests/fixtures/expected.json`. The displayed values match it for psychro (W, h, ρ, Tdp, p_ws), cold room A (U, Q_inf, Q_prod, Q_sub, Q_design, Q0), HVAC B and C (Q_coil_s, Q_total, SHR, design total, ACH 9.59, ACH 36), electrical D (P, Q, S, PF, 50 kVA, ΔV 2.84 V and 0.71 %, Q_c 5.14 kvar, corrected 0.69 %) and BMS E/E2/F (Q_cool steady state 10, 6.67 and 8 kW; first step 18 kW).
+- **Layout coverage:** in the first pass, layout and persistence ran on index only. In this pass they ran on both builds.
+
+### Still not tested
+
+- The real print dialog and saving files to disk; print was checked with `Page.printToPDF`.
+- Real iOS and Android devices.
+- Browsers other than Chrome.
+- GitHub Pages hosting.
+- Opening the new external GitHub link on Home (`target="_blank" rel="noopener"`). It needs network access, which this environment doesn't have.

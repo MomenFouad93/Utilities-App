@@ -12,7 +12,9 @@
     'home.howto2': 'كل نتيجة تعرض خطوات الحساب والمعادلة، فتقدر تتحقق منها يدوياً.',
     'home.howto3': 'بيانات الكتالوج والمنتج والكابلات لازم تدخلها من بيانات المورد. التطبيق لا يحمّل أرقاماً لشركة بعينها.',
     'home.selftest': 'وضع الاختبار الذاتي: أضف ?selftest=1 للرابط.',
-    'home.dl': 'تحميل الكود وسجل التغييرات من GitHub'
+    'home.dl': 'تحميل الكود وسجل التغييرات من GitHub',
+    'home.examples.one': 'مثال واحد محمّل',
+    'home.examples.many': '{n} أمثلة محمّلة'
   });
   UA.addStrings('en', {
     'home.title': 'Home',
@@ -23,7 +25,9 @@
     'home.howto2': 'Every result shows the calculation steps and formulas, so you can check it by hand.',
     'home.howto3': 'Equipment, product and cable data must come from supplier data. The app does not load any manufacturer figures.',
     'home.selftest': 'Self-test mode: add ?selftest=1 to the address.',
-    'home.dl': 'Source code and change history on GitHub'
+    'home.dl': 'Source code and change history on GitHub',
+    'home.examples.one': '1 worked example',
+    'home.examples.many': '{n} worked examples'
   });
 
   var SECTIONS = [
@@ -56,7 +60,7 @@
             return UA.h('li', { style: 'padding:10px 0;border-bottom:1px solid var(--rule)' },
               UA.h('a', { href: '#' + s.id, style: 'font-weight:650;font-size:16px' }, UA.lang === 'ar' ? s.ar : s.en),
               UA.h('div', { class: 'note' }, UA.lang === 'ar' ? s.d.ar : s.d.en),
-              count ? UA.h('span', { class: 'badge' }, count + (UA.lang === 'ar' ? ' أمثلة محمّلة' : ' worked examples')) : null);
+              count ? UA.h('span', { class: 'badge' }, t(count === 1 ? 'home.examples.one' : 'home.examples.many', { n: count })) : null);
           }))));
 
       el.appendChild(UA.card(t('home.howto'),

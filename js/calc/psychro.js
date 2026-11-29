@@ -113,7 +113,7 @@
         value: pwsV, unit: 'Pa', digits: 1 },
       { label: 'psychro.step.pw', formula: 'p_w = RH/100 · p_ws (RH over ' + rhBasis + ')', value: pw, unit: 'Pa', digits: 1 },
       { label: 'psychro.step.W', formula: 'W = 0.621945 · p_w / (P − p_w)', value: W, unit: 'kg/kg', digits: 6 },
-      { label: 'psychro.step.Tdp', formula: 'p_ws(Tdp) = p_w, bisection -60 to 60 degC, tol 0.01 degC', value: Tdp, unit: 'degC', digits: 2 },
+      { label: 'psychro.step.Tdp', formula: 'p_ws(Tdp) = p_w, bisection −60 to 60 °C, tol 0.01 °C', value: Tdp, unit: 'degC', digits: 2 },
       { label: 'psychro.step.h', formula: 'h = 1.006·T + W·(2501 + 1.86·T)', value: h, unit: 'kJ/kg', digits: 2 },
       { label: 'psychro.step.rho', formula: 'rho = (P − p_w)/(287.042·T_K) + p_w/(461.495·T_K)', value: rho, unit: 'kg/m3', digits: 4 }
     ];

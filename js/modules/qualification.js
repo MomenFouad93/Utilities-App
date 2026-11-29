@@ -126,6 +126,7 @@
     'qual.phase': 'المرحلة',
     'qual.basis': 'قيم التصميم من الأقسام الحسابية',
     'qual.basisMissing': 'لم تُحسب بعد. افتح القسم',
+    'qual.basisNull': '— (آخر حساب لم يُنتج قيمة، مثلاً النطاق لم يُبلغ)',
     'qual.test': 'الاختبار',
     'qual.criterion': 'معيار القبول (حسب الـ URS)',
     'qual.result': 'النتيجة الفعلية',
@@ -152,6 +153,7 @@
     'qual.phase': 'Phase',
     'qual.basis': 'Design values from calc sections',
     'qual.basisMissing': 'Not calculated yet. Open section',
+    'qual.basisNull': '— (the last run gave no value, e.g. the band was not reached)',
     'qual.test': 'Test',
     'qual.criterion': 'Acceptance criterion (per URS)',
     'qual.result': 'Actual result',
@@ -273,7 +275,7 @@
         var rows = BASIS_LABELS[sysDef.basis] || [];
         var lines = rows.map(function (b) {
           var v = stored && stored.values ? stored.values[b[0]] : undefined;
-          return UA.resultTable([{ label: t(b[1]), value: typeof v === 'number' ? v : t('qual.basisMissing'), unit: b[2] }]);
+          return UA.resultTable([{ label: t(b[1]), value: typeof v === 'number' ? v : (v === null ? t('qual.basisNull') : t('qual.basisMissing')), unit: b[2] }]);
         });
         var head = stored ? (stored.when ? UA.h('p', { class: 'note' }, stored.when.slice(0, 16).replace('T', ' ')) : null) : null;
         var openLink = UA.h('a', { href: '#' + sysDef.basis }, UA.lang === 'ar' ? sysDef.ar : sysDef.en);

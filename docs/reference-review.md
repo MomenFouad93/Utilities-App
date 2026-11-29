@@ -27,13 +27,14 @@ Grouped by feature. The screenshots were not mapped one by one, so this table is
 | Pipe sizing for liquid and suction lines | Needs standard pipe-sizing tables | Deferred | Needs standard tables |
 | Expansion valve and accessory selection | Brand data | Not copied | Out of scope |
 | PU foam yield and coving quantities | Manufacturer data | Deferred | Needs manufacturer data |
-| Refrigeration circuit diagram | Drawing work | Deferred | Candidate for the Whiteboard or CAD section |
+| Refrigeration circuit diagram | Drawing work | Deferred | Candidate for symbols in the drawing section |
+| Heat pump mode, COP and Carnot share, daily energy | Qh = Q0 + P; COP_h; Carnot from T0 and Tk | Added in v1.3 | `refrig.heatPump`, Refrigeration section 3 |
+| Cold-room equipment in the electrical load schedule | Compressor, fans, lights, defrost as rows; per-item current | Added in v1.3 | Electrical "Import" button |
 | Brand, model and refrigerant catalog content | Product data | Not copied | The app imports a user catalog. The built-in sample is fictional. |
 | Screen layout, labels, and wording | Presentation | Not copied | Our own wording and layout |
 | French interface | Language | Deferred | Not built |
 
 ## Known gaps in this pass
 
-- Independent QA was not run. An earlier QA subagent spawn was refused, so the review was done by the build team only.
-- The cold-room take-off card and negative-room notes appear after a calculation runs. The headless self-test runs the calculation, but the rendered card was not checked visually.
-- The 390 px layout was not re-checked for the new section.
+- v1.2: independent QA had not been run. v1.3: an independent QA pass and a requirements review were run; see docs/qa-report.md and docs/requirements-review.md.
+- Still deferred (need data the app does not hold): discharge temperature (refrigerant tables), pipe sizing (standard tables or user-entered density and velocity limits), expansion valve and accessory selection (brand data), foam yield (manufacturer data), circuit diagram symbols, French interface.

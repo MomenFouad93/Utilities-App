@@ -125,6 +125,13 @@
     document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     bindLangToggle();
     window.addEventListener('hashchange', render);
+    // Empty date fields would print the browser placeholder (mm/dd/yyyy); hide it on paper only.
+    window.addEventListener('beforeprint', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('input[type="date"]'), function (i) { if (!i.value) i.classList.add('print-empty'); });
+    });
+    window.addEventListener('afterprint', function () {
+      Array.prototype.forEach.call(document.querySelectorAll('.print-empty'), function (i) { i.classList.remove('print-empty'); });
+    });
     window.addEventListener('ua:lang', function () {
       document.documentElement.dir = UA.lang === 'ar' ? 'rtl' : 'ltr';
     });

@@ -322,7 +322,7 @@
       'coldroom.warn.joint': 'Outside panel face ({ts} °C) is colder than the outdoor dew point ({tf} °C): condensation risk on the panels. Joints and corners run colder than the face and are not calculated.',
       'coldroom.warn.copMissing': 'COP_est not entered, so P_elec is not calculated.',
       'coldroom.warn.copPlaceholder': 'P_elec uses the COP you entered. It must be the rating at design conditions, not a generic value.',
-      'coldroom.warn.uPlaceholder': 'U_door or U_floor not entered: U_panel = {u} W/m2K is used as a placeholder. Enter the actual door and floor values.',
+      'coldroom.warn.uPlaceholder': 'U_door or U_floor not entered: U_panel = {u} W/(m²·K) is used as a placeholder. Enter the actual door and floor values.',
       'coldroom.disclaimer': 'Preliminary design estimates. A qualified engineer must review them before purchase or installation.',
       'coldroom.step.U': 'Panel U-value',
       'coldroom.step.wall': 'Net wall area',
@@ -505,7 +505,7 @@
             lights_kW: c.input.pLight * c.input.roomLength * c.input.roomWidth / 1000,
             defrost_kW: c.input.eDefrost
           },
-          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/m2K', fans_kW: 'kW', lights_kW: 'kW', defrost_kW: 'kW' },
+          units: { Q0: 'kW', Qdesign: 'kW', Qtrans: 'kW', Qsub: 'kW', Pelec: 'kW', U: 'W/(m²·K)', fans_kW: 'kW', lights_kW: 'kW', defrost_kW: 'kW' },
           when: new Date().toISOString()
         });
       }
@@ -567,7 +567,7 @@
         });
         var results = [
           ['coldroom.res.Q0', res.Q0, 'kW'], ['coldroom.res.Qdesign', res.qDesign, 'kW'],
-          ['coldroom.res.pelec', res.pElec, 'kW'], ['coldroom.res.U', res.U, 'W/(m2K)'],
+          ['coldroom.res.pelec', res.pElec, 'kW'], ['coldroom.res.U', res.U, 'W/(m²·K)'],
           ['coldroom.c.trans', res.qTrans, 'kW'], ['coldroom.c.inf', res.qInf, 'kW'],
           ['coldroom.c.prod', res.qProd, 'kW'], ['coldroom.c.fan', res.qFan, 'kW'],
           ['coldroom.c.light', res.qLight, 'kW'], ['coldroom.c.ppl', res.qPpl, 'kW'],

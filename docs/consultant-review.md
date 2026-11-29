@@ -335,4 +335,8 @@ Applied by the lead after the Phase 2 review. Regression tests: tests/review-fix
 - Defect 5 (COP wording): fixed. A typed COP is described as the rating at design conditions, not a placeholder.
 - Also fixed: BMS step labels had no translations and the BMS thermal formula omitted the ventilation term (found in the QA pass).
 
-Open, low priority (defects 6 to 9): electrical voltage-drop limit has no source note and vdrop.loadNote is never rendered; BMS band-entry label wording; CAD PDF print-at-100 % note; expected.json E2 Euler note (71 s, engine 70 s) and the unstated Example F band.
+Defects 6 to 9 were closed in commit 92ecef1: the voltage-drop load note is rendered, the BMS band label names band_T, the drawing section tells the user to print the PDF at 100 %, and the fixtures state the E2 engine value (70 s) and the Example F alarm bands.
+
+## Status after v1.3 (commit 3db34c7)
+
+All consultant defects 1 to 9 are closed. Later findings from the requirements review (docs/requirements-review.md) and the QA report (docs/qa-report.md) are fixed in v1.3; see those files. Test count: 234 (was 205 at Phase 2).

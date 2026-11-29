@@ -122,6 +122,8 @@ select.input { direction: inherit; }
 .result-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .result-table th, .result-table td { padding: 7px 6px; border-bottom: 1px solid var(--rule); vertical-align: top; text-align: start; }
 .result-table th { font-weight: 600; color: var(--ink-2); width: 40%; }
+/* Multi-column data tables: the 40 % label width is for two-column result tables only. */
+.result-table.data-table th { width: auto; }
 .result-table td.mono { font-weight: 650; white-space: nowrap; }
 .result-table td.note { font-size: 12px; }
 .result-table tr.total th, .result-table tr.total td { border-top: 2px solid var(--ink); font-weight: 700; }
@@ -177,7 +179,12 @@ select.input { direction: inherit; }
   .card { box-shadow: none !important; border: 1px solid #999 !important; break-inside: avoid; page-break-inside: avoid; }
   .table-wrap { overflow: visible !important; }
   table { width: 100% !important; min-width: 0 !important; table-layout: auto; border-collapse: collapse; font-size: 9pt; }
-  td, th { min-width: 0 !important; white-space: normal !important; word-break: break-word; border: 1px solid #bbb; padding: 3px 4px !important; }
+  td, th { min-width: 0 !important; white-space: normal !important; overflow-wrap: anywhere; border: 1px solid #bbb; padding: 3px 4px !important; }
+  /* Headers, numbers, ids and units never break mid-word; only free text wraps. */
+  th, td.mono, td.unit, .mono, .data-table td { white-space: nowrap !important; overflow-wrap: normal !important; }
+  .data-table td.cell-text, .data-table td[style*="white-space:normal"] { white-space: normal !important; }
+  .result-table.data-table th, .data-table th { width: auto !important; }
+  .print-empty { color: transparent !important; }
   .input, input, textarea { border: none !important; background: transparent !important; padding: 0 !important; font-size: 9pt; color: #000 !important; }
   textarea { resize: none; }
   a { color: #000; text-decoration: none; }
