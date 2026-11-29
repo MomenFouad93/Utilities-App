@@ -135,8 +135,10 @@
     if (fillC) ops.push(fillC + ' rg');
     var wmm = it.width === undefined ? 0.25 : Number(it.width);
     ops.push(fnum(pt(wmm), warn) + ' w');
-    if (it.dash && it.dash.length === 2) {
-      ops.push('[' + fnum(pt(it.dash[0]), warn) + ' ' + fnum(pt(it.dash[1]), warn) + '] 0 d');
+    if (it.dash && it.dash.length >= 2 && it.dash.length % 2 === 0) {
+      ops.push('[' + it.dash.map(function (v) { return fnum(pt(v), warn); }).join(' ') + '] 0 d');
+    } else {
+      ops.push('[] 0 d');
     }
 
     var pts, i, path;

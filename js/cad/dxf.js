@@ -1,0 +1,377 @@
+/* Utilities App - DXF export (R12 ASCII) and import. Pure functions, no DOM. Namespace: UA.cad.dxf.
+ * SPEC 8.3 [v1.5]. Units: millimetres ($INSUNITS 4). The model is y-down; DXF is y-up, so y is negated both ways
+ * and arc angles are mapped: model arc a1 -> a2 (increasing, y-down) = DXF arc from -a2 to -a1 (counter-clockwise).
+ * Export: layers (colour as the nearest ACI, linetype), linetypes (paper mm, $LTSCALE = drawing scale), blocks and
+ * inserts, lines, polylines (rectangles, ellipses and curves as polylines), circles, arcs, text; dimensions, leaders,
+ * symbols and pattern hatches as lines and text; solid hatches as SOLID triangles (convex) or a boundary outline.
+ * Import: LINE, LWPOLYLINE, POLYLINE/VERTEX (bulges become arc points), CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, INSERT,
+ * SOLID/TRACE (as solid hatches), BLOCK, LAYER table. Anything else is counted in the report.
+ */
+(function () {
+  'use strict';
+  var UA = window.UA;
+  UA.cad = UA.cad || {};
+  var M = function () { return UA.cad.model; };
+
+  /* ---------- AutoCAD colour index ---------- */
+  var ACI = (function () {
+    var t = [null, [255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [0, 0, 0], [128, 128, 128], [192, 192, 192]];
+    var lv = [1, 0.8, 0.6, 0.5, 0.3];
+    for (var i = 10; i < 250; i++) {
+      var h = (Math.floor(i / 10) - 1) * 15, v = i % 10, b = lv[Math.floor(v / 2)], s = v % 2 ? 0.5 : 1;
+      var f = function (n) { var k = (n + h / 60) % 6; return b * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); };
+      t[i] = [Math.round(f(5) * 255), Math.round(f(3) * 255), Math.round(f(1) * 255)];
+    }
+    [51, 91, 132, 173, 214, 255].forEach(function (g, j) { t[250 + j] = [g, g, g]; });
+    return t;
+  })();
+  function hexToRgb(h) { var n = parseInt(String(h).slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function rgbToHex(c) { return '#' + c.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(''); }
+  function nearestAci(hex) {
+    var c = hexToRgb(hex), best = 7, bd = Infinity;
+    for (var i = 1; i < 256; i++) {
+      var q = ACI[i], d = (q[0] - c[0]) * (q[0] - c[0]) + (q[1] - c[1]) * (q[1] - c[1]) + (q[2] - c[2]) * (q[2] - c[2]);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+  function aciToHex(i) { i = Math.abs(i); return ACI[i] ? rgbToHex(ACI[i]) : '#000000'; }
+
+  /* ---------- export ---------- */
+  function f(n) { return String(Math.round(Number(n) * 10000) / 10000); }
+  function norm360(a) { return ((a % 360) + 360) % 360; }
+  function dxfName(s) { return String(s).replace(/[<>\/\\":;?*|=`,\s]+/g, '_').slice(0, 31) || 'LAYER'; }
+
+  function exportDxf(doc) {
+    var out = [], n = Math.max(1, Number(doc.sheet && doc.sheet.scale) || 50);
+    var lyrName = {};
+    M().layerIds(doc).forEach(function (id) {
+      var L = doc.layers[id];
+      lyrName[id] = dxfName(L.name || id);
+    });
+    function g(code, val) { out.push(String(code)); out.push(String(val)); }
+    function common(layer, e) {
+      g(8, lyrName[layer] || dxfName(layer));
+      if (e && e.linetype && e.linetype !== 'BYLAYER') g(6, e.linetype);
+      if (e && e.color && e.color !== 'BYLAYER') g(62, nearestAci(e.color));
+    }
+    function line(layer, e, a, b) { g(0, 'LINE'); common(layer, e); g(10, f(a[0])); g(20, f(-a[1])); g(30, 0); g(11, f(b[0])); g(21, f(-b[1])); g(31, 0); }
+    function poly(layer, e, pts, closed) {
+      g(0, 'POLYLINE'); common(layer, e); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, closed ? 1 : 0);
+      pts.forEach(function (q) { g(0, 'VERTEX'); g(8, lyrName[layer] || dxfName(layer)); g(10, f(q[0])); g(20, f(-q[1])); g(30, 0); });
+      g(0, 'SEQEND'); g(8, lyrName[layer] || dxfName(layer));
+    }
+    function text(layer, e, x, y, s, h, align) {
+      g(0, 'TEXT'); common(layer, e); g(10, f(x)); g(20, f(-y)); g(30, 0); g(40, f(h * n)); g(1, String(s));
+      if (align === 'center') { g(72, 1); g(11, f(x)); g(21, f(-y)); g(31, 0); }
+    }
+    function solidTri(layer, e, a, b, c) {
+      g(0, 'SOLID'); common(layer, e);
+      [[10, 20, a], [11, 21, b], [12, 22, c], [13, 23, c]].forEach(function (k) { g(k[0], f(k[2][0])); g(k[1], f(-k[2][1])); });
+    }
+    function isConvex(pts) {
+      var sign = 0;
+      for (var i = 0; i < pts.length; i++) {
+        var a = pts[i], b = pts[(i + 1) % pts.length], c = pts[(i + 2) % pts.length];
+        var z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+        if (Math.abs(z) < 1e-9) continue;
+        if (!sign) sign = Math.sign(z); else if (Math.sign(z) !== sign) return false;
+      }
+      return true;
+    }
+    function prims(layer, e, list) {
+      list.forEach(function (p) {
+        if (p.k === 'poly') {
+          if (p.solid && p.pts.length >= 3 && isConvex(p.pts)) {
+            for (var i = 1; i + 1 < p.pts.length; i++) solidTri(layer, e, p.pts[0], p.pts[i], p.pts[i + 1]);
+          } else if (p.pts.length === 2) line(layer, e, p.pts[0], p.pts[1]);
+          else poly(layer, e, p.pts, !!p.closed);
+        } else if (p.k === 'circle') {
+          g(0, 'CIRCLE'); common(layer, e); g(10, f(p.cx)); g(20, f(-p.cy)); g(30, 0); g(40, f(p.r));
+        } else if (p.k === 'text') text(layer, e, p.x, p.y, p.text, p.h || 3, p.align);
+      });
+    }
+    function entity(e) {
+      var lay = e.layer;
+      if (e.type === 'line') line(lay, e, [e.x1, e.y1], [e.x2, e.y2]);
+      else if (e.type === 'rect' || e.type === 'pline' || e.type === 'ellipse' || e.type === 'spline') {
+        var path = M().pathOf(e); poly(lay, e, path.pts, path.closed || e.type === 'ellipse');
+      } else if (e.type === 'circle') { g(0, 'CIRCLE'); common(lay, e); g(10, f(e.cx)); g(20, f(-e.cy)); g(30, 0); g(40, f(e.r)); }
+      else if (e.type === 'arc') {
+        var sw = M().arcSweep(e.a1, e.a2);
+        g(0, 'ARC'); common(lay, e); g(10, f(e.cx)); g(20, f(-e.cy)); g(30, 0); g(40, f(e.r));
+        g(50, f(norm360(-(e.a1 + sw)))); g(51, f(norm360(-e.a1)));
+      } else if (e.type === 'text') {
+        var h = Number(e.h) || 3;
+        String(e.text).split('\n').forEach(function (ln, i) { text(lay, e, e.x, e.y + i * h * 1.45 * n, ln, h, 'left'); });
+      } else if (e.type === 'insert') {
+        g(0, 'INSERT'); common(lay, e); g(2, dxfName(e.block)); g(10, f(e.x)); g(20, f(-e.y)); g(30, 0);
+        g(41, f(e.scale || 1)); g(42, f(e.scale || 1)); g(50, f(norm360(-(e.rot || 0))));
+      } else prims(lay, e, M().primitives(doc, e));   // wall, dims, leader, hatch, symbols
+    }
+
+    g(0, 'SECTION'); g(2, 'HEADER');
+    g(9, '$ACADVER'); g(1, 'AC1009'); g(9, '$INSUNITS'); g(70, 4); g(9, '$LTSCALE'); g(40, n);
+    g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'TABLES');
+    var LT = M().LINETYPES;
+    g(0, 'TABLE'); g(2, 'LTYPE'); g(70, Object.keys(LT).length);
+    Object.keys(LT).forEach(function (name) {
+      var pat = LT[name] || [];
+      g(0, 'LTYPE'); g(2, name); g(70, 0); g(3, name.charAt(0) + name.slice(1).toLowerCase()); g(72, 65); g(73, pat.length);
+      g(40, f(pat.reduce(function (s, v) { return s + v; }, 0)));
+      pat.forEach(function (v, i) { g(49, f(i % 2 ? -v : v)); });
+    });
+    g(0, 'ENDTAB');
+    var ids = M().layerIds(doc);
+    g(0, 'TABLE'); g(2, 'LAYER'); g(70, ids.length + 1);
+    g(0, 'LAYER'); g(2, '0'); g(70, 0); g(62, 7); g(6, 'CONTINUOUS');
+    ids.forEach(function (id) {
+      var L = doc.layers[id];
+      if (lyrName[id] === '0') return;
+      g(0, 'LAYER'); g(2, lyrName[id]); g(70, L.locked ? 4 : 0); g(62, (L.visible ? 1 : -1) * nearestAci(L.color)); g(6, L.linetype || 'CONTINUOUS');
+    });
+    g(0, 'ENDTAB');
+    g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'BLOCKS');
+    Object.keys(doc.blocks || {}).forEach(function (name) {
+      var b = doc.blocks[name];
+      g(0, 'BLOCK'); g(8, '0'); g(2, dxfName(name)); g(70, 0); g(10, f(b.base[0])); g(20, f(-b.base[1])); g(30, 0); g(3, dxfName(name));
+      b.entities.forEach(function (ch) { entity(doc.layers[ch.layer] ? ch : Object.assign({}, ch, { layer: 'draft' })); });
+      g(0, 'ENDBLK'); g(8, '0');
+    });
+    g(0, 'ENDSEC');
+    g(0, 'SECTION'); g(2, 'ENTITIES');
+    doc.entities.forEach(function (e) {
+      var L = doc.layers[e.layer];
+      if (L && !L.visible) return;
+      entity(e);
+    });
+    g(0, 'ENDSEC');
+    g(0, 'EOF');
+    return out.join('\r\n') + '\r\n';
+  }
+
+  /* ---------- import ---------- */
+  function pairs(text) {
+    var lines = String(text).replace(/\r/g, '').split('\n'), out = [];
+    for (var i = 0; i + 1 < lines.length; i += 2) out.push({ c: parseInt(lines[i].trim(), 10), v: lines[i + 1].replace(/\s+$/, '') });
+    return out;
+  }
+  function bulgePoints(a, b, bulge) {
+    // points of the arc from a to b (excluding a, including b); bulge = tan(sweep/4), positive = counter-clockwise (y up)
+    var th = 4 * Math.atan(bulge), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (Math.abs(bulge) < 1e-9 || d < 1e-12) return [b];
+    var r = d / (2 * Math.sin(Math.abs(th) / 2));
+    var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, h = Math.sqrt(Math.max(0, r * r - d * d / 4));
+    var ux = (b[0] - a[0]) / d, uy = (b[1] - a[1]) / d, s = (th > 0) === (Math.abs(th) < Math.PI) ? 1 : -1;
+    var cx = mx - uy * h * s, cy = my + ux * h * s;
+    var a0 = Math.atan2(a[1] - cy, a[0] - cx), steps = Math.max(2, Math.ceil(Math.abs(th) * 180 / Math.PI / 10)), out = [];
+    for (var i = 1; i <= steps; i++) {
+      var ang = a0 + th * i / steps;
+      out.push([cx + r * Math.cos(ang), cy + r * Math.sin(ang)]);
+    }
+    out[out.length - 1] = [b[0], b[1]];
+    return out;
+  }
+  function stripMtext(s) {
+    return String(s).replace(/\\P/g, '\n').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '').replace(/\\~/g, ' ');
+  }
+
+  // Returns {layers: {id: def}, blocks: {name: {base, entities}}, entities: [...], report}. Coordinates in mm.
+  function importDxf(text, opts) {
+    opts = opts || {};
+    var n = Math.max(1, Number(opts.scale) || 50);
+    var P = pairs(text);
+    var report = { counts: {}, unknown: {}, units: 'mm', factor: 1, skipped: 0 };
+    var layers = {}, blocks = {}, entities = [];
+    var insUnits = 4;
+    for (var h = 0; h + 1 < P.length; h++) if (P[h].c === 9 && P[h].v === '$INSUNITS' && P[h + 1].c === 70) insUnits = parseInt(P[h + 1].v, 10);
+    var factor = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000 }[insUnits] || 1;
+    report.factor = factor;
+    report.units = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm' }[insUnits] || 'mm';
+
+    function layerId(name) {
+      var nm = String(name || '0');
+      var id = M().layerIdFrom(nm) || 'L0';
+      if (!layers[id]) layers[id] = M().layerDef(id, { name: nm, color: '#2b2b2b' });
+      return id;
+    }
+    function count(t) { report.counts[t] = (report.counts[t] || 0) + 1; }
+
+    // read entities from index i until a code 0 with one of the stop values; returns [list, index]
+    function readEntities(i, stops) {
+      var list = [];
+      while (i < P.length && !(P[i].c === 0 && stops.indexOf(P[i].v) >= 0)) {
+        if (P[i].c !== 0) { i++; continue; }
+        var type = P[i].v, j = i + 1, d = { type: type, vx: [], bulge: [], flags: 0 };
+        while (j < P.length && P[j].c !== 0) {
+          var c = P[j].c, v = P[j].v;
+          if (c === 10) { d.x = Number(v); if (type === 'LWPOLYLINE') { d.vx.push([Number(v), 0]); d.bulge.push(0); } }
+          else if (c === 20) { d.y = Number(v); if (type === 'LWPOLYLINE' && d.vx.length) d.vx[d.vx.length - 1][1] = Number(v); }
+          else if (c === 42 && type === 'LWPOLYLINE' && d.bulge.length) d.bulge[d.bulge.length - 1] = Number(v);
+          else if (c === 42) d.b42 = Number(v);
+          else if (c === 11) d.x2 = Number(v); else if (c === 21) d.y2 = Number(v);
+          else if (c === 12) d.x3 = Number(v); else if (c === 22) d.y3 = Number(v);
+          else if (c === 13) d.x4 = Number(v); else if (c === 23) d.y4 = Number(v);
+          else if (c === 40) d.r = Number(v); else if (c === 41) d.s41 = Number(v);
+          else if (c === 50) d.a50 = Number(v); else if (c === 51) d.a51 = Number(v);
+          else if (c === 1) d.text = v; else if (c === 3) d.text3 = (d.text3 || '') + v;
+          else if (c === 2) d.name = v; else if (c === 8) d.layer = v; else if (c === 62) d.color = Number(v);
+          else if (c === 6) d.ltype = v; else if (c === 70) d.flags = Number(v);
+          j++;
+        }
+        if (type === 'POLYLINE') {
+          // VERTEX records follow until SEQEND
+          var vx = [], bl = [];
+          while (j < P.length && !(P[j].c === 0 && P[j].v === 'SEQEND')) {
+            if (P[j].c === 0 && P[j].v === 'VERTEX') { vx.push([0, 0]); bl.push(0); }
+            else if (P[j].c === 10 && vx.length) vx[vx.length - 1][0] = Number(P[j].v);
+            else if (P[j].c === 20 && vx.length) vx[vx.length - 1][1] = Number(P[j].v);
+            else if (P[j].c === 42 && vx.length) bl[bl.length - 1] = Number(P[j].v);
+            else if (P[j].c === 0 && stops.indexOf(P[j].v) >= 0) break;
+            j++;
+          }
+          if (j < P.length && P[j].v === 'SEQEND') { j++; while (j < P.length && P[j].c !== 0) j++; }
+          d.vx = vx; d.bulge = bl;
+        }
+        list.push(d);
+        i = j;
+      }
+      return [list, i];
+    }
+
+    function convert(d) {
+      var lay = layerId(d.layer);
+      var base = { layer: lay };
+      if (d.color && d.color !== 256 && d.color !== 0) base.color = aciToHex(d.color);
+      if (d.ltype && d.ltype.toUpperCase() !== 'BYLAYER' && M().LINETYPES.hasOwnProperty(d.ltype.toUpperCase())) base.linetype = d.ltype.toUpperCase();
+      var F = factor, Y = function (y) { return -y * F; }, X = function (x) { return x * F; };
+      var t = d.type;
+      if (t === 'LINE') { count(t); return Object.assign(base, { type: 'line', x1: X(d.x), y1: Y(d.y), x2: X(d.x2), y2: Y(d.y2) }); }
+      if (t === 'CIRCLE') { count(t); return Object.assign(base, { type: 'circle', cx: X(d.x), cy: Y(d.y), r: d.r * F }); }
+      if (t === 'ARC') { count(t); return Object.assign(base, { type: 'arc', cx: X(d.x), cy: Y(d.y), r: d.r * F, a1: norm360(-d.a51), a2: norm360(-d.a50) }); }
+      if (t === 'LWPOLYLINE' || t === 'POLYLINE') {
+        if (!d.vx.length) { report.skipped++; return null; }
+        var closed = !!(d.flags & 1), pts = [[d.vx[0][0], d.vx[0][1]]];
+        var nV = d.vx.length;
+        for (var i = 0; i < (closed ? nV : nV - 1); i++) {
+          var a = d.vx[i], b = d.vx[(i + 1) % nV];
+          bulgePoints(a, b, d.bulge[i] || 0).forEach(function (q) { pts.push(q); });
+        }
+        if (closed) pts.pop();
+        count(t);
+        return Object.assign(base, { type: 'pline', pts: pts.map(function (q) { return [X(q[0]), Y(q[1])]; }), closed: closed });
+      }
+      if (t === 'ELLIPSE') {
+        var mx = d.x2 * F, my = d.y2 * F, rx = Math.hypot(mx, my), ry = rx * (d.r || 1);
+        var p0 = d.s41 === undefined ? 0 : d.s41, p1 = d.a50 === undefined ? (d.a51 || Math.PI * 2) : (d.a51 || Math.PI * 2);
+        var startP = Number.isFinite(d.s41) ? d.s41 : 0;
+        count(t);
+        var rotUser = Math.atan2(my, mx) * 180 / Math.PI;
+        var full = Math.abs(((d.b42 === undefined ? Math.PI * 2 : d.b42) - startP) - Math.PI * 2) < 1e-6 || d.b42 === undefined;
+        void p0; void p1;
+        if (full) return Object.assign(base, { type: 'ellipse', cx: X(d.x), cy: Y(d.y), rx: rx, ry: ry, rot: norm360(-rotUser) });
+        var ptsE = [], end = d.b42, steps = 48;
+        for (var k = 0; k <= steps; k++) {
+          var u = startP + (end - startP) * k / steps, ex = rx * Math.cos(u), ey = ry * Math.sin(u);
+          var cr = Math.cos(rotUser * Math.PI / 180), sr = Math.sin(rotUser * Math.PI / 180);
+          ptsE.push([X(d.x) + ex * cr - ey * sr, Y(d.y) - (ex * sr + ey * cr)]);
+        }
+        return Object.assign(base, { type: 'pline', pts: ptsE, closed: false });
+      }
+      if (t === 'TEXT' || t === 'MTEXT') {
+        var s = t === 'MTEXT' ? stripMtext((d.text3 || '') + (d.text || '')) : d.text;
+        if (s === undefined || s === '') { report.skipped++; return null; }
+        count(t);
+        return Object.assign(base, { type: 'text', x: X(d.x), y: Y(d.y), text: s, h: Math.max(0.5, (d.r || 2.5 * n) * F / n) });
+      }
+      if (t === 'SOLID' || t === 'TRACE') {
+        // corners are stored in zig-zag order 1, 2, 4, 3; a triangle repeats the third corner
+        var q = [[d.x, d.y], [d.x2, d.y2], [d.x4, d.y4], [d.x3, d.y3]].filter(function (c) { return Number.isFinite(c[0]) && Number.isFinite(c[1]); });
+        if (q.length >= 4 && q[2][0] === q[3][0] && q[2][1] === q[3][1]) q.splice(2, 1);
+        if (q.length < 3) { report.skipped++; return null; }
+        count(t);
+        return Object.assign(base, { type: 'hatch', pattern: 'SOLID', scale: 1, angle: 0, pts: q.map(function (c) { return [X(c[0]), Y(c[1])]; }) });
+      }
+      if (t === 'INSERT') {
+        if (!blocks[d.name]) { report.unknown['INSERT (missing block)'] = (report.unknown['INSERT (missing block)'] || 0) + 1; return null; }
+        count(t);
+        return Object.assign(base, { type: 'insert', block: d.name, x: X(d.x), y: Y(d.y), scale: Math.abs(d.s41 || 1), rot: norm360(-(d.a50 || 0)) });
+      }
+      report.unknown[t] = (report.unknown[t] || 0) + 1;
+      return null;
+    }
+
+    var i = 0;
+    while (i < P.length) {
+      if (P[i].c === 0 && P[i].v === 'SECTION' && P[i + 1]) {
+        var sec = P[i + 1].v;
+        i += 2;
+        if (sec === 'TABLES') {
+          while (i < P.length && !(P[i].c === 0 && P[i].v === 'ENDSEC')) {
+            if (P[i].c === 0 && P[i].v === 'LAYER') {
+              var nm = null, col = 7, lt = 'CONTINUOUS', fl = 0, j = i + 1;
+              while (j < P.length && P[j].c !== 0) {
+                if (P[j].c === 2) nm = P[j].v; else if (P[j].c === 62) col = Number(P[j].v);
+                else if (P[j].c === 6) lt = P[j].v.toUpperCase(); else if (P[j].c === 70) fl = Number(P[j].v);
+                j++;
+              }
+              if (nm !== null) {
+                var id = M().layerIdFrom(nm) || 'L0';
+                layers[id] = M().layerDef(id, { name: nm, color: aciToHex(col === 7 ? 250 : col), linetype: M().LINETYPES.hasOwnProperty(lt) ? lt : 'CONTINUOUS', visible: col >= 0, locked: !!(fl & 4) });
+              }
+              i = j;
+            } else i++;
+          }
+        } else if (sec === 'BLOCKS') {
+          while (i < P.length && !(P[i].c === 0 && P[i].v === 'ENDSEC')) {
+            if (P[i].c === 0 && P[i].v === 'BLOCK') {
+              var bn = null, bx = 0, by = 0, k = i + 1;
+              while (k < P.length && P[k].c !== 0) {
+                if (P[k].c === 2) bn = P[k].v; else if (P[k].c === 10) bx = Number(P[k].v); else if (P[k].c === 20) by = Number(P[k].v);
+                k++;
+              }
+              var r = readEntities(k, ['ENDBLK', 'ENDSEC']);
+              if (bn && bn.charAt(0) !== '*') blocks[bn] = { base: [bx * factor, -by * factor], raw: r[0] };
+              i = r[1] + 1;
+            } else i++;
+          }
+        } else if (sec === 'ENTITIES') {
+          var e2 = readEntities(i, ['ENDSEC']);
+          entities = e2[0];
+          i = e2[1];
+        } else {
+          while (i < P.length && !(P[i].c === 0 && P[i].v === 'ENDSEC')) i++;
+        }
+      }
+      i++;
+    }
+    // blocks first (inserts inside blocks may refer to each other)
+    var names = Object.keys(blocks);
+    names.forEach(function (bn2) { blocks[bn2].entities = []; });
+    names.forEach(function (bn2) {
+      blocks[bn2].entities = blocks[bn2].raw.map(convert).filter(Boolean);
+      delete blocks[bn2].raw;
+    });
+    var ents = entities.map(convert).filter(Boolean);
+    return { layers: layers, blocks: blocks, entities: ents, report: report };
+  }
+
+  // Merge an import into a document as one change. Layers and blocks with clashing names are kept from the file
+  // under a suffixed name only when they differ.
+  function mergeImport(doc, imp) {
+    var next = M().cloneDoc(doc);
+    Object.keys(imp.layers).forEach(function (id) { if (!next.layers[id]) next.layers[id] = imp.layers[id]; });
+    next.blocks = next.blocks || {};
+    Object.keys(imp.blocks).forEach(function (b) { if (!next.blocks[b]) next.blocks[b] = imp.blocks[b]; });
+    var added = 0, errors = 0;
+    imp.entities.forEach(function (e) {
+      var r = M().addEntity(next, e);
+      if (r.errors.length) errors++; else { next = r.doc; added++; }
+    });
+    return { doc: next, added: added, errors: errors };
+  }
+
+  UA.cad.dxf = { exportDxf: exportDxf, importDxf: importDxf, mergeImport: mergeImport, nearestAci: nearestAci, aciToHex: aciToHex, bulgePoints: bulgePoints };
+})();

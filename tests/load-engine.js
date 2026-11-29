@@ -22,6 +22,7 @@ const DEFAULT_FILES = [
   'js/cad/symbols.js',
   'js/cad/editor.js',
   'js/cad/draft.js',
+  'js/cad/dxf.js',
 ];
 
 module.exports = function loadEngine(files) {

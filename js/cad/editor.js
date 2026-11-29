@@ -16,7 +16,16 @@
  *                                 with increasing angle to a2
  *   pline {pts:[[x,y]..],closed}  [v1.4] polyline, rectangle at an angle, polygon, freehand sketch
  *   spline {pts:[[x,y]..],closed} [v1.4] smooth curve through the points (Catmull-Rom)
- * Every entity: {id, type, layer}. The file version stays 1: new types only add, so old files still load.
+ *   ellipse {cx,cy,rx,ry,rot}     [v1.5] rot in model degrees
+ *   hatch {pts,pattern,scale,angle} [v1.5] boundary polygon; pattern SOLID | ANSI31 | ANSI37 | DOTS
+ *   insert {block,x,y,scale,rot}  [v1.5] block reference; definitions in doc.blocks {name: {base:[x,y], entities}}
+ *   dimlin {x1,y1,x2,y2,px,py,dir} [v1.5] linear dimension, dir 'h' or 'v', dimension line through (px,py)
+ *   dimang {cx,cy,x1,y1,x2,y2,r}  [v1.5] angular dimension between the rays centre->p1 and centre->p2
+ *   dimrad {cx,cy,r,ang,dia}      [v1.5] radius (or diameter when dia) dimension at model angle ang
+ *   leader {pts,text,h}           [v1.5] arrow at pts[0], text at the last point
+ * Every entity: {id, type, layer}; optional style overrides color ('#hex'), linetype (LINETYPES key), lw (mm), and
+ * group (string). Layers live in doc.layers {id: {name, color, linetype, lw, visible, locked}}. The file version
+ * stays 1: everything new is optional, so older files still load.
  *
  * Paper layout: buildSheet(doc, {labels}) returns one list of paper-mm items (origin top-left).
  * sheetToSvg() and UA.pdf.write() both consume that list, so the preview, SVG and PDF agree.
@@ -27,19 +36,32 @@
   UA.cad = UA.cad || {};
 
   var VERSION = 1;
-  var LAYERS = ['walls', 'equipment', 'services', 'dimensions', 'text', 'landscape', 'draft'];
+  var LAYERS = ['walls', 'equipment', 'services', 'dimensions', 'text', 'landscape', 'draft'];   // built-in layers
   var LAYER_COLOUR = {
     walls: '#111111', equipment: '#1d4f7a', services: '#8a4b08',
     dimensions: '#0b6e69', text: '#111111', landscape: '#3f7d2e', draft: '#2b2b2b'
   };
-  var TYPES = ['wall', 'line', 'rect', 'dim', 'text', 'sym', 'circle', 'arc', 'pline', 'spline'];
+  var LAYER_LW = { walls: 0.35, equipment: 0.25, services: 0.25, dimensions: 0.18, text: 0.18, landscape: 0.25, draft: 0.25 };
+  // Linetype dash patterns in paper mm (on, off, on, off ...). null = continuous.
+  var LINETYPES = {
+    CONTINUOUS: null, DASHED: [6, 3], HIDDEN: [3, 1.5], CENTER: [12, 2.5, 2.5, 2.5],
+    PHANTOM: [12, 2.5, 2.5, 2.5, 2.5, 2.5], DOT: [0.3, 1.5], DASHDOT: [6, 2, 0.3, 2]
+  };
+  var LINEWEIGHTS = [0.09, 0.13, 0.18, 0.25, 0.35, 0.5, 0.7, 1.0];
+  var TYPES = ['wall', 'line', 'rect', 'dim', 'text', 'sym', 'circle', 'arc', 'pline', 'spline',
+    'ellipse', 'hatch', 'insert', 'dimlin', 'dimang', 'dimrad', 'leader'];
   var DEFAULT_LAYER = { wall: 'walls', line: 'services', rect: 'walls', dim: 'dimensions', text: 'text',
-    circle: 'draft', arc: 'draft', pline: 'draft', spline: 'draft' };
+    circle: 'draft', arc: 'draft', pline: 'draft', spline: 'draft', ellipse: 'draft', hatch: 'draft', insert: 'draft',
+    dimlin: 'dimensions', dimang: 'dimensions', dimrad: 'dimensions', leader: 'dimensions' };
   var POINT_KEYS = {
     wall: [['x1', 'y1'], ['x2', 'y2']], line: [['x1', 'y1'], ['x2', 'y2']],
     dim: [['x1', 'y1'], ['x2', 'y2']], rect: [['x', 'y']], text: [['x', 'y']], sym: [['x', 'y']],
-    circle: [['cx', 'cy']], arc: [['cx', 'cy']]
+    circle: [['cx', 'cy']], arc: [['cx', 'cy']], ellipse: [['cx', 'cy']], insert: [['x', 'y']],
+    dimlin: [['x1', 'y1'], ['x2', 'y2'], ['px', 'py']], dimang: [['cx', 'cy'], ['x1', 'y1'], ['x2', 'y2']],
+    dimrad: [['cx', 'cy']]
   };
+  var MAX_BLOCK_DEPTH = 8;
+  var HEX = /^#[0-9a-fA-F]{6}$/;
   var ARC_SEG_DEG = 5;      // arcs and circles drawn as polylines: one segment per 5 degrees
   var SPLINE_STEPS = 12;    // samples per spline span
   var GRID_CHOICES = [10, 50, 100, 200, 500, 1000];
@@ -63,7 +85,7 @@
   function createDoc(opts) {
     opts = opts || {};
     var layers = {};
-    LAYERS.forEach(function (id) { layers[id] = { visible: true, locked: false }; });
+    LAYERS.forEach(function (id) { layers[id] = layerDef(id, {}); });
     return {
       version: VERSION,
       units: 'mm',
@@ -72,8 +94,49 @@
       titleBlock: { project: '', drawnBy: '', date: '', sheetNo: '', revision: '' },
       layers: layers,
       entities: [],
+      blocks: {},
       nextId: 1
     };
+  }
+
+  // A complete layer record. Built-in layers get their default colour and lineweight.
+  function layerDef(id, src) {
+    src = src || {};
+    var lw = num(src.lw, LAYER_LW[id] || 0.25);
+    return {
+      name: typeof src.name === 'string' ? src.name : '',
+      color: HEX.test(String(src.color)) ? String(src.color).toLowerCase() : (LAYER_COLOUR[id] || '#2b2b2b'),
+      linetype: LINETYPES.hasOwnProperty(src.linetype) ? src.linetype : 'CONTINUOUS',
+      lw: lw > 0 && lw <= 2 ? lw : 0.25,
+      visible: src.visible !== false,
+      locked: !!src.locked
+    };
+  }
+  function layerIds(doc) {
+    var ids = Object.keys(doc.layers || {});
+    var builtIn = LAYERS.filter(function (id) { return ids.indexOf(id) >= 0; });
+    return builtIn.concat(ids.filter(function (id) { return LAYERS.indexOf(id) < 0; }));
+  }
+  // Layer ids are kept short and safe; the name shown to the user is layer.name (or the built-in label).
+  function layerIdFrom(name) {
+    return String(name || '').trim().replace(/[^\w\u0600-\u06FF.-]+/g, '_').slice(0, 40);
+  }
+  function addLayer(doc, name, props) {
+    var id = layerIdFrom(name);
+    if (!id || doc.layers[id]) return { doc: doc, id: null, error: id ? 'cad.err.layerExists' : 'cad.err.layerName' };
+    var next = clone(doc);
+    next.layers[id] = layerDef(id, Object.assign({ name: String(name).trim() }, props || {}));
+    return { doc: next, id: id, error: null };
+  }
+  function deleteLayer(doc, id) {
+    if (!doc.layers[id]) return { doc: doc, error: 'cad.err.layerName' };
+    if (LAYERS.indexOf(id) >= 0) return { doc: doc, error: 'cad.err.layerBuiltIn' };
+    var used = doc.entities.some(function (e) { return e.layer === id; }) ||
+      Object.keys(doc.blocks || {}).some(function (b) { return doc.blocks[b].entities.some(function (e) { return e.layer === id; }); });
+    if (used) return { doc: doc, error: 'cad.err.layerUsed' };
+    var next = clone(doc);
+    delete next.layers[id];
+    return { doc: next, error: null };
   }
 
   function cloneDoc(doc) { return clone(doc); }
@@ -90,7 +153,8 @@
   }
 
   // Validation of one entity. Returns an array of error objects (empty = valid).
-  function entityErrors(e) {
+  // layers: object of known layer ids (optional); blocks: object of known block names (optional).
+  function entityErrors(e, layers, blocks) {
     var errs = [];
     if (!e || typeof e !== 'object' || TYPES.indexOf(e.type) < 0) return [{ key: 'cad.err.badEntity', vars: { type: e && e.type } }];
     var keys = [];
@@ -98,17 +162,29 @@
     else if (e.type === 'rect') keys = ['x', 'y', 'w', 'h'];
     else if (e.type === 'circle') keys = ['cx', 'cy', 'r'];
     else if (e.type === 'arc') keys = ['cx', 'cy', 'r', 'a1', 'a2'];
-    else if (e.type === 'pline' || e.type === 'spline') keys = [];
+    else if (e.type === 'pline' || e.type === 'spline' || e.type === 'hatch' || e.type === 'leader') keys = [];
+    else if (e.type === 'ellipse') keys = ['cx', 'cy', 'rx', 'ry'];
+    else if (e.type === 'dimlin') keys = ['x1', 'y1', 'x2', 'y2', 'px', 'py'];
+    else if (e.type === 'dimang') keys = ['cx', 'cy', 'x1', 'y1', 'x2', 'y2', 'r'];
+    else if (e.type === 'dimrad') keys = ['cx', 'cy', 'r', 'ang'];
     else keys = ['x', 'y'];
     keys.forEach(function (k) { if (!fin(e[k])) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } }); });
     if ((e.type === 'circle' || e.type === 'arc') && fin(e.r) && e.r <= 0) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
-    if (e.type === 'pline' || e.type === 'spline') {
+    if (e.type === 'pline' || e.type === 'spline' || e.type === 'hatch' || e.type === 'leader') {
       var okPts = Array.isArray(e.pts) && e.pts.length >= 2 && e.pts.every(function (q) {
         return Array.isArray(q) && q.length >= 2 && fin(q[0]) && fin(q[1]);
       });
       if (!okPts) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
     }
-    if (e.layer !== undefined && LAYERS.indexOf(e.layer) < 0) errs.push({ key: 'cad.err.badLayer', vars: { layer: String(e.layer) } });
+    var knownLayer = layers ? !!layers[e.layer] : LAYERS.indexOf(e.layer) >= 0;
+    if (e.layer !== undefined && !knownLayer) errs.push({ key: 'cad.err.badLayer', vars: { layer: String(e.layer) } });
+    if (e.color !== undefined && e.color !== 'BYLAYER' && !HEX.test(String(e.color))) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    if (e.linetype !== undefined && e.linetype !== 'BYLAYER' && !LINETYPES.hasOwnProperty(e.linetype)) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    if ((e.type === 'ellipse') && (!(e.rx > 0) || !(e.ry > 0))) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    if (e.type === 'insert') {
+      if (typeof e.block !== 'string' || (blocks && !blocks[e.block])) errs.push({ key: 'cad.err.unknownBlock', vars: { block: String(e.block) } });
+      if (e.scale !== undefined && !(e.scale > 0)) errs.push({ key: 'cad.err.badEntity', vars: { type: e.type } });
+    }
     if (e.type === 'text' && typeof e.text !== 'string') errs.push({ key: 'cad.err.badEntity', vars: { type: 'text' } });
     if (e.type === 'sym') {
       if (typeof e.sym !== 'string') errs.push({ key: 'cad.err.badEntity', vars: { type: 'sym' } });
@@ -118,14 +194,16 @@
   }
 
   function addEntity(doc, ent) {
-    var errs = entityErrors(ent);
+    var e0 = clone(ent);
+    e0.layer = e0.layer || defaultLayer(e0);
+    var errs = entityErrors(e0, doc.layers, doc.blocks || {});
     if (errs.length) return { doc: doc, id: null, errors: errs };
     var next = clone(doc);
-    var e = clone(ent);
+    var e = e0;
     e.id = next.nextId;
     next.nextId += 1;
-    e.layer = e.layer || defaultLayer(e);
     if (e.type === 'sym' && e.rot === undefined) e.rot = 0;
+    if (e.type === 'insert') { if (e.scale === undefined) e.scale = 1; if (e.rot === undefined) e.rot = 0; }
     next.entities.push(e);
     return { doc: next, id: e.id, errors: [] };
   }
@@ -204,7 +282,51 @@
     if (e.type === 'spline') return { pts: splinePoints(e.pts, !!e.closed), closed: false };
     if (e.type === 'circle') return { pts: arcPoints(e.cx, e.cy, e.r, 0, 360), closed: false };
     if (e.type === 'arc') return { pts: arcPoints(e.cx, e.cy, e.r, e.a1, e.a2), closed: false };
+    if (e.type === 'ellipse') return { pts: ellipsePoints(e), closed: true };
+    if (e.type === 'hatch') return { pts: e.pts.map(function (q) { return [q[0], q[1]]; }), closed: true };
+    if (e.type === 'leader') return { pts: e.pts.map(function (q) { return [q[0], q[1]]; }), closed: false };
     return null;
+  }
+  function ellipsePoints(e) {
+    var r = num(e.rot, 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r), out = [];
+    for (var i = 0; i < 72; i++) {
+      var t = 2 * Math.PI * i / 72, x = e.rx * Math.cos(t), y = e.ry * Math.sin(t);
+      out.push([e.cx + x * c - y * s, e.cy + x * s + y * c]);
+    }
+    return out;
+  }
+  function pointInPoly(x, y, pts) {
+    var inside = false;
+    for (var i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      var xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  // Hatch lines: parallel lines at `angle` (model degrees) every `step` mm, clipped to the polygon.
+  function hatchLines(pts, step, angle) {
+    var out = [];
+    if (!(step > 0) || pts.length < 3) return out;
+    var a = angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux;
+    var dmin = Infinity, dmax = -Infinity;
+    pts.forEach(function (q) { var d = q[0] * nx + q[1] * ny; dmin = Math.min(dmin, d); dmax = Math.max(dmax, d); });
+    var count = Math.min(4000, Math.ceil((dmax - dmin) / step));
+    for (var k = 1; k < count; k++) {
+      var d = dmin + k * step, ts = [];
+      for (var i = 0; i < pts.length; i++) {
+        var A = pts[i], B = pts[(i + 1) % pts.length];
+        var da = A[0] * nx + A[1] * ny - d, db = B[0] * nx + B[1] * ny - d;
+        if ((da < 0) === (db < 0) || da === db) continue;
+        var t = da / (da - db);
+        var X = A[0] + t * (B[0] - A[0]), Y = A[1] + t * (B[1] - A[1]);
+        ts.push(X * ux + Y * uy);
+      }
+      ts.sort(function (p, q) { return p - q; });
+      for (var j = 0; j + 1 < ts.length; j += 2) {
+        out.push([[nx * d + ux * ts[j], ny * d + uy * ts[j]], [nx * d + ux * ts[j + 1], ny * d + uy * ts[j + 1]]]);
+      }
+    }
+    return out;
   }
 
   function deleteEntities(doc, ids) {
@@ -237,10 +359,16 @@
   }
 
   function setLayer(doc, layerId, patch) {
-    if (LAYERS.indexOf(layerId) < 0) return doc;
+    if (!doc.layers[layerId]) return doc;
     var next = clone(doc);
-    next.layers[layerId] = { visible: next.layers[layerId].visible, locked: next.layers[layerId].locked };
-    Object.keys(patch || {}).forEach(function (k) { next.layers[layerId][k] = !!patch[k]; });
+    var L = next.layers[layerId];
+    Object.keys(patch || {}).forEach(function (k) {
+      if (k === 'visible' || k === 'locked') L[k] = !!patch[k];
+      else if (k === 'color' && HEX.test(String(patch.color))) L.color = String(patch.color).toLowerCase();
+      else if (k === 'linetype' && LINETYPES.hasOwnProperty(patch.linetype)) L.linetype = patch.linetype;
+      else if (k === 'lw' && patch.lw > 0 && patch.lw <= 2) L.lw = Number(patch.lw);
+      else if (k === 'name') L.name = String(patch.name).trim().slice(0, 60);
+    });
     return next;
   }
 
@@ -301,8 +429,9 @@
    */
   function rotPt(px, py, c, s, ox, oy) { return [ox + px * c - py * s, oy + px * s + py * c]; }
 
-  function primitives(doc, ent) {
+  function primitives(doc, ent, depth) {
     var out = [];
+    depth = depth || 0;
     var t, L, nx, ny, dx, dy, ux, uy, p, q, i;
     var n = Math.max(1, num(doc.sheet.scale, 50));
     if (ent.type === 'wall') {
@@ -315,9 +444,9 @@
         [ent.x1 + nx, ent.y1 + ny], [ent.x2 + nx, ent.y2 + ny], [ent.x2 - nx, ent.y2 - ny], [ent.x1 - nx, ent.y1 - ny]
       ] });
     } else if (ent.type === 'line') {
-      out.push({ k: 'poly', closed: false, fill: null, w: 0.25, pts: [[ent.x1, ent.y1], [ent.x2, ent.y2]] });
+      out.push({ k: 'poly', closed: false, fill: null, pts: [[ent.x1, ent.y1], [ent.x2, ent.y2]] });
     } else if (ent.type === 'rect') {
-      out.push({ k: 'poly', closed: true, fill: null, w: 0.25, pts: [
+      out.push({ k: 'poly', closed: true, fill: null, pts: [
         [ent.x, ent.y], [ent.x + ent.w, ent.y], [ent.x + ent.w, ent.y + ent.h], [ent.x, ent.y + ent.h]
       ] });
     } else if (ent.type === 'dim') {
@@ -335,12 +464,48 @@
       out.push({ k: 'text', x: mx + nx * DIM_OFFSET_PAPER * n, y: my + ny * DIM_OFFSET_PAPER * n,
         text: dimensionInfo(ent.x1, ent.y1, ent.x2, ent.y2).text, h: TEXT_H, align: 'center' });
     } else if (ent.type === 'text') {
-      out.push({ k: 'text', x: ent.x, y: ent.y, text: String(ent.text), h: num(ent.h, TEXT_H), align: 'left' });
+      var th = num(ent.h, TEXT_H);
+      String(ent.text).split('\n').forEach(function (line, li) {
+        out.push({ k: 'text', x: ent.x, y: ent.y + li * th * 1.45 * n, text: line, h: th, align: 'left' });
+      });
     } else if (ent.type === 'circle') {
-      out.push({ k: 'circle', cx: ent.cx, cy: ent.cy, r: ent.r, fill: null, w: 0.25 });
-    } else if (ent.type === 'arc' || ent.type === 'pline' || ent.type === 'spline') {
+      out.push({ k: 'circle', cx: ent.cx, cy: ent.cy, r: ent.r, fill: null });
+    } else if (ent.type === 'arc' || ent.type === 'pline' || ent.type === 'spline' || ent.type === 'ellipse') {
       var path = pathOf(ent);
-      out.push({ k: 'poly', closed: path.closed, fill: null, w: 0.25, pts: path.pts });
+      out.push({ k: 'poly', closed: path.closed, fill: null, pts: path.pts });
+    } else if (ent.type === 'hatch') {
+      var pat = String(ent.pattern || 'ANSI31');
+      var hs = num(ent.scale, 1) * 2.5 * n;          // spacing: 2.5 mm on paper at scale 1
+      var ha = num(ent.angle, 0);
+      if (pat === 'SOLID') out.push({ k: 'poly', closed: true, fill: 'LAYER', stroke: null, pts: ent.pts, solid: true });
+      else {
+        var lines = pat === 'DOTS' ? [] : hatchLines(ent.pts, hs, 45 - ha);
+        if (pat === 'ANSI37') lines = lines.concat(hatchLines(ent.pts, hs, -45 - ha));
+        if (pat === 'DOTS') lines = hatchLines(ent.pts, hs, -ha).map(function (L) { return L; });
+        lines.forEach(function (L) { out.push({ k: 'poly', closed: false, fill: null, pts: L, w: 0.13, dash: pat === 'DOTS' ? [0.3, 2] : null }); });
+      }
+    } else if (ent.type === 'insert') {
+      var def = doc.blocks && doc.blocks[ent.block];
+      if (!def || depth >= MAX_BLOCK_DEPTH) return out;
+      var sc = num(ent.scale, 1), rr = num(ent.rot, 0) * Math.PI / 180, cr = Math.cos(rr), sr = Math.sin(rr);
+      var bx = def.base[0], by = def.base[1];
+      var TP = function (q) { var x = (q[0] - bx) * sc, y = (q[1] - by) * sc; return [ent.x + x * cr - y * sr, ent.y + x * sr + y * cr]; };
+      def.entities.forEach(function (ch) {
+        var cl = doc.layers[ch.layer] ? ch : Object.assign({}, ch, { layer: ent.layer });
+        var st = styleOf(doc, cl);
+        primitives(doc, cl, depth + 1).forEach(function (q) {
+          var o = Object.assign({}, q);
+          if (q.k === 'poly') o.pts = q.pts.map(TP);
+          else if (q.k === 'circle') { var c0 = TP([q.cx, q.cy]); o.cx = c0[0]; o.cy = c0[1]; o.r = q.r * sc; }
+          else if (q.k === 'text') { var t0 = TP([q.x, q.y]); o.x = t0[0]; o.y = t0[1]; }
+          if (o.mw) o.mw = q.mw * sc;
+          // the child's own style travels with the primitive (ByLayer of the child, not of the insert)
+          if (!q.sc) { o.sc = st.color; o.slw = st.lw; o.sdash = st.dash; }
+          out.push(o);
+        });
+      });
+    } else if (ent.type === 'dimlin' || ent.type === 'dimang' || ent.type === 'dimrad' || ent.type === 'leader') {
+      dimPrims(ent, n).forEach(function (q) { out.push(q); });
     } else if (ent.type === 'sym') {
       var geo = UA.cad.symbols ? UA.cad.symbols.primitives(ent.sym, ent.props) : [];
       var rad = num(ent.rot, 0) * Math.PI / 180;
@@ -362,12 +527,90 @@
     return out;
   }
 
-  function colourOf(layer) { return LAYER_COLOUR[layer] || '#111111'; }
+  /* ---------- dimension geometry (model mm; paper sizes scaled by 1:n) ---------- */
+  function fmtLen(v) { return String(Math.round(v)); }
+  function tick(px, py, ux, uy, n) {
+    var t = TICK_PAPER * n / 2 / Math.SQRT2, ax = ux - uy, ay = uy + ux;   // 45 degree oblique stroke
+    return { k: 'poly', closed: false, fill: null, w: 0.35, pts: [[px - ax * t, py - ay * t], [px + ax * t, py + ay * t]] };
+  }
+  function dimPrims(e, n) {
+    var out = [], gap = 1 * n, over = 1.5 * n, off = 1.5 * n;
+    if (e.type === 'dimlin') {
+      var h = e.dir !== 'v';
+      var a = h ? [e.x1, e.py] : [e.px, e.y1], b = h ? [e.x2, e.py] : [e.px, e.y2];
+      var val = h ? Math.abs(e.x2 - e.x1) : Math.abs(e.y2 - e.y1);
+      [[e.x1, e.y1, a], [e.x2, e.y2, b]].forEach(function (q) {
+        var dx = q[2][0] - q[0], dy = q[2][1] - q[1], L = Math.hypot(dx, dy) || 1;
+        out.push({ k: 'poly', closed: false, fill: null, pts: [[q[0] + dx / L * gap, q[1] + dy / L * gap], [q[2][0] + dx / L * over, q[2][1] + dy / L * over]] });
+      });
+      out.push({ k: 'poly', closed: false, fill: null, pts: [a, b] });
+      var ux = h ? 1 : 0, uy = h ? 0 : 1;
+      out.push(tick(a[0], a[1], ux, uy, n)); out.push(tick(b[0], b[1], ux, uy, n));
+      var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      out.push({ k: 'text', x: h ? mx : mx - off, y: h ? my - off : my, text: fmtLen(val), h: TEXT_H, align: 'center' });
+    } else if (e.type === 'dimang') {
+      var a1 = Math.atan2(e.y1 - e.cy, e.x1 - e.cx) * 180 / Math.PI, a2 = Math.atan2(e.y2 - e.cy, e.x2 - e.cx) * 180 / Math.PI;
+      var sw = arcSweep(a1, a2);
+      if (sw > 180) { var tmp = a1; a1 = a2; a2 = tmp; sw = 360 - sw; }
+      out.push({ k: 'poly', closed: false, fill: null, pts: arcPoints(e.cx, e.cy, e.r, a1, a1 + sw) });
+      [a1, a1 + sw].forEach(function (ang, i) {
+        var r = ang * Math.PI / 180, x = e.cx + e.r * Math.cos(r), y = e.cy + e.r * Math.sin(r);
+        out.push(tick(x, y, -Math.sin(r) * (i ? 1 : -1), Math.cos(r) * (i ? 1 : -1), n));
+      });
+      var am = (a1 + sw / 2) * Math.PI / 180;
+      out.push({ k: 'text', x: e.cx + (e.r + off * 2) * Math.cos(am), y: e.cy + (e.r + off * 2) * Math.sin(am),
+        text: (Math.round(sw * 10) / 10) + '°', h: TEXT_H, align: 'center' });
+    } else if (e.type === 'dimrad') {
+      var ra = num(e.ang, 0) * Math.PI / 180, cx = Math.cos(ra), cy = Math.sin(ra);
+      var P = [e.cx + e.r * cx, e.cy + e.r * cy], S = e.dia ? [e.cx - e.r * cx, e.cy - e.r * cy] : [e.cx, e.cy];
+      out.push({ k: 'poly', closed: false, fill: null, pts: [S, P] });
+      out.push(tick(P[0], P[1], cx, cy, n));
+      if (e.dia) out.push(tick(S[0], S[1], cx, cy, n));
+      out.push({ k: 'text', x: P[0] + cx * off * 3, y: P[1] + cy * off * 3, text: (e.dia ? 'Ø' + fmtLen(2 * e.r) : 'R' + fmtLen(e.r)), h: TEXT_H, align: 'center' });
+    } else if (e.type === 'leader') {
+      var pts = e.pts;
+      out.push({ k: 'poly', closed: false, fill: null, pts: pts.map(function (q) { return [q[0], q[1]]; }) });
+      if (pts.length >= 2) {
+        var dx = pts[0][0] - pts[1][0], dy = pts[0][1] - pts[1][1], L = Math.hypot(dx, dy) || 1;
+        var ux2 = dx / L, uy2 = dy / L, al = 2.5 * n, aw = 0.8 * n;
+        var bx = pts[0][0] - ux2 * al, by = pts[0][1] - uy2 * al;
+        out.push({ k: 'poly', closed: true, fill: 'LAYER', stroke: null, pts: [[pts[0][0], pts[0][1]], [bx - uy2 * aw, by + ux2 * aw], [bx + uy2 * aw, by - ux2 * aw]] });
+      }
+      var last = pts[pts.length - 1], th2 = num(e.h, TEXT_H);
+      String(e.text || '').split('\n').forEach(function (line, li) {
+        out.push({ k: 'text', x: last[0] + 1 * n, y: last[1] - 0.8 * n + li * th2 * 1.45 * n, text: line, h: th2, align: 'left' });
+      });
+    }
+    return out;
+  }
+
+  // Layer colour (doc optional, for callers that only know the layer id).
+  function colourOf(layer, doc) {
+    var L = doc && doc.layers ? doc.layers[layer] : null;
+    return (L && L.color) || LAYER_COLOUR[layer] || '#111111';
+  }
+  // Resolved style of an entity: ByLayer unless the entity overrides it. dash is in paper mm.
+  function styleOf(doc, e) {
+    var L = (doc.layers && doc.layers[e.layer]) || layerDef(e.layer, {});
+    var color = e.color && e.color !== 'BYLAYER' ? e.color : L.color;
+    var lt = e.linetype && e.linetype !== 'BYLAYER' ? e.linetype : L.linetype;
+    var lw = e.lw !== undefined && e.lw !== null && e.lw !== 'BYLAYER' ? Number(e.lw) : L.lw;
+    return { color: color, linetype: lt, dash: LINETYPES[lt] || null, lw: lw };
+  }
+  // Group members of the selection (clicking one member selects the group).
+  function expandSelection(doc, ids) {
+    var set = idSet(ids), groups = {};
+    doc.entities.forEach(function (e) { if (set[String(e.id)] && e.group) groups[e.group] = true; });
+    var out = (ids || []).slice();
+    doc.entities.forEach(function (e) { if (e.group && groups[e.group] && !set[String(e.id)]) out.push(e.id); });
+    return out;
+  }
 
   // Draw order: landscape first, then walls (bands and openings), equipment, services, dimensions, text.
   function drawRank(e) {
     var base = { landscape: 0, walls: 1, equipment: 2, services: 3, draft: 3, dimensions: 4, text: 5 }[e.layer];
-    if (base === undefined) base = 5;
+    if (e.type === 'hatch') base = e.pattern === 'SOLID' ? -1 : 0;
+    else if (base === undefined) base = 3;
     return base * 10 + (e.type === 'sym' ? 1 : 0);
   }
   function drawOrder(doc) {
@@ -453,6 +696,27 @@
       if (!bb) return Math.abs(x - e.x) <= tol && Math.abs(y - e.y) <= tol;
       return x >= bb.minX - tol && x <= bb.maxX + tol && y >= bb.minY - tol && y <= bb.maxY + tol;
     }
+    if (e.type === 'hatch') return pointInPoly(x, y, e.pts);
+    return hitPrims(primitives(doc, e), x, y, tol, n);
+  }
+  function hitPrims(prims, x, y, tol, n) {
+    for (var i = 0; i < prims.length; i++) {
+      var p = prims[i];
+      if (p.k === 'poly') {
+        if (p.solid && pointInPoly(x, y, p.pts)) return true;
+        for (var j = 0; j + 1 < p.pts.length; j++) if (distToSeg(x, y, p.pts[j][0], p.pts[j][1], p.pts[j + 1][0], p.pts[j + 1][1]) <= tol) return true;
+        if (p.closed && p.pts.length > 2) {
+          var z = p.pts.length - 1;
+          if (distToSeg(x, y, p.pts[z][0], p.pts[z][1], p.pts[0][0], p.pts[0][1]) <= tol) return true;
+        }
+      } else if (p.k === 'circle') {
+        if (Math.abs(Math.hypot(x - p.cx, y - p.cy) - p.r) <= tol) return true;
+      } else if (p.k === 'text') {
+        var th = (p.h || TEXT_H) * n, tw = String(p.text || '').length * th * 0.6;
+        var x0 = p.align === 'center' ? p.x - tw / 2 : p.x;
+        if (x >= x0 - tol && x <= x0 + tw + tol && y >= p.y - th - tol && y <= p.y + tol) return true;
+      }
+    }
     return false;
   }
 
@@ -472,9 +736,15 @@
 
   function normalise(d) {
     var layers = {};
-    LAYERS.forEach(function (id) {
-      var L = d.layers && d.layers[id];
-      layers[id] = { visible: L ? L.visible !== false : true, locked: !!(L && L.locked) };
+    LAYERS.forEach(function (id) { layers[id] = layerDef(id, (d.layers && d.layers[id]) || {}); });
+    Object.keys(d.layers || {}).forEach(function (id) {
+      if (!layers[id] && layerIdFrom(id) === id) layers[id] = layerDef(id, d.layers[id]);
+    });
+    var blocks = {};
+    Object.keys(d.blocks || {}).forEach(function (name) {
+      var b = d.blocks[name];
+      if (!b || !Array.isArray(b.entities) || !Array.isArray(b.base)) return;
+      blocks[name] = { base: [num(b.base[0], 0), num(b.base[1], 0)], entities: clone(b.entities) };
     });
     var doc = {
       version: VERSION,
@@ -490,6 +760,7 @@
       titleBlock: {},
       layers: layers,
       entities: [],
+      blocks: blocks,
       nextId: 1
     };
     ['project', 'drawnBy', 'date', 'sheetNo', 'revision'].forEach(function (k) {
@@ -516,7 +787,16 @@
     if (data.version !== VERSION) return { ok: false, errors: [{ key: 'cad.err.badVersion', vars: { version: String(data.version) } }] };
     if (!Array.isArray(data.entities)) return { ok: false, errors: [{ key: 'cad.err.badJson', vars: {} }] };
     var errors = [];
-    data.entities.forEach(function (e) { errors = errors.concat(entityErrors(e)); });
+    var known = {};
+    LAYERS.forEach(function (id) { known[id] = true; });
+    Object.keys(data.layers || {}).forEach(function (id) { known[id] = true; });
+    var blockNames = {};
+    Object.keys(data.blocks || {}).forEach(function (b) { blockNames[b] = true; });
+    data.entities.forEach(function (e) {
+      var c = Object.assign({}, e);
+      if (!c.layer) c.layer = defaultLayer(c);
+      errors = errors.concat(entityErrors(c, known, blockNames));
+    });
     if (errors.length) return { ok: false, errors: errors };
     return { ok: true, doc: normalise(data), errors: [] };
   }
@@ -614,12 +894,14 @@
     drawOrder(doc).forEach(function (e) {
       var lay = doc.layers[e.layer];
       if (lay && !lay.visible) return;
-      var col = colourOf(e.layer);
+      var sty = styleOf(doc, e);
       primitives(doc, e).forEach(function (p) {
+        var col = p.sc || sty.color;
         var stroke = p.stroke === undefined || p.stroke === 'LAYER' ? col : p.stroke;
         var fill = p.fill === 'LAYER' ? col : (p.fill || null);
-        var width = p.mw ? p.mw / n : (p.w || 0.25);
-        var dash = p.dash ? [p.dash[0], p.dash[1]] : null;
+        var width = p.mw ? p.mw / n : (p.w || p.slw || sty.lw);
+        var dsrc = p.dash || p.sdash || (p.k === 'poly' || p.k === 'circle' ? sty.dash : null);
+        var dash = dsrc ? dsrc.slice() : null;
         if (p.k === 'poly') {
           items.push({ type: p.closed ? 'polygon' : 'polyline', pts: p.pts.map(T), closed: !!p.closed,
             stroke: stroke, fill: fill, width: width, dash: dash });
@@ -654,7 +936,7 @@
   function itemSvg(it) {
     var attrs = ' fill="' + (it.fill ? esc(it.fill) : 'none') + '"' +
       (it.stroke ? ' stroke="' + esc(it.stroke) + '" stroke-width="' + f(it.width || 0.25) + '"' : ' stroke="none"') +
-      (it.dash ? ' stroke-dasharray="' + f(it.dash[0]) + ' ' + f(it.dash[1]) + '"' : '');
+      (it.dash ? ' stroke-dasharray="' + it.dash.map(f).join(' ') + '"' : '');
     if (it.type === 'line') return '<line x1="' + f(it.x1) + '" y1="' + f(it.y1) + '" x2="' + f(it.x2) + '" y2="' + f(it.y2) + '"' + attrs + '/>';
     if (it.type === 'polyline' || it.type === 'polygon') {
       var pts = it.pts.map(function (q) { return f(q[0]) + ',' + f(q[1]); }).join(' ');
@@ -689,6 +971,20 @@
   UA.cad.model = {
     VERSION: VERSION,
     LAYERS: LAYERS,
+    LINETYPES: LINETYPES,
+    LINEWEIGHTS: LINEWEIGHTS,
+    layerDef: layerDef,
+    layerIds: layerIds,
+    layerIdFrom: layerIdFrom,
+    addLayer: addLayer,
+    deleteLayer: deleteLayer,
+    styleOf: styleOf,
+    expandSelection: expandSelection,
+    entityErrors: entityErrors,
+    pointInPoly: pointInPoly,
+    hatchLines: hatchLines,
+    ellipsePoints: ellipsePoints,
+    dimPrims: dimPrims,
     LAYER_COLOUR: LAYER_COLOUR,
     GRID_CHOICES: GRID_CHOICES,
     PAPER: PAPER,

@@ -229,7 +229,7 @@
       if (info.kind === 'rotate') n.rot = norm360((e.rot || 0) - info.deg);
       else if (info.kind === 'mirror') n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
     } else {
-      return null;
+      return transformNew(e, n, P, info, k);
     }
     return n;
   }
@@ -375,42 +375,6 @@
     if (path.closed && n > 2) segs.push([pts[n - 1], pts[0]]);
     return segs;
   }
-  // Trim the part of line `e` that contains point p, between its nearest intersections with the other
-  // visible entities. Returns {lines:[...new line entities]} or {err: key}. Lines only (explode others first).
-  function trimLine(doc, e, p) {
-    if (e.type !== 'line') return { err: 'cad.err.trimType' };
-    var a = [e.x1, e.y1], b = [e.x2, e.y2];
-    var L2 = (b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]);
-    if (L2 < EPS) return { err: 'cad.err.trimType' };
-    var tc = ((p.x - a[0]) * (b[0] - a[0]) + (p.y - a[1]) * (b[1] - a[1])) / L2;
-    var ts = [];
-    doc.entities.forEach(function (o) {
-      if (o.id === e.id || !M().isSelectable(doc, o, { includeLocked: true })) return;
-      cutSegments(doc, o).forEach(function (sg) {
-        var t = segSegT(a, b, sg[0], sg[1]);
-        if (t !== null) ts.push(t);
-      });
-      if (o.type === 'circle' || o.type === 'arc') {
-        segCircleT(a, b, o.cx, o.cy, o.r).forEach(function (t) {
-          if (onArc(o, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))) ts.push(t);
-        });
-      }
-    });
-    ts = ts.filter(function (t) { return t > 1e-6 && t < 1 - 1e-6; });
-    var lo = null, hi = null;
-    ts.forEach(function (t) {
-      if (t < tc && (lo === null || t > lo)) lo = t;
-      if (t > tc && (hi === null || t < hi)) hi = t;
-    });
-    if (lo === null && hi === null) return { err: 'cad.err.trimNone' };
-    var P = function (t) { return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; };
-    var out = [];
-    var base = clone(e); delete base.id;
-    if (lo !== null) { var q = P(lo); out.push(Object.assign({}, base, { x1: a[0], y1: a[1], x2: q[0], y2: q[1] })); }
-    if (hi !== null) { var r = P(hi); out.push(Object.assign({}, base, { x1: r[0], y1: r[1], x2: b[0], y2: b[1] })); }
-    return { lines: out };
-  }
-
   /* ---------- object snap ---------- */
   function snapCandidates(e) {
     var out = [];
@@ -449,7 +413,7 @@
       return b && p.x >= b.minX - tol && p.x <= b.maxX + tol && p.y >= b.minY - tol && p.y <= b.maxY + tol;
     });
     var cands = [];
-    near.forEach(function (e) { cands = cands.concat(snapCandidates(e)); });
+    near.forEach(function (e) { cands = cands.concat(snapCandidatesOf(doc, e)); });
     // intersections among nearby line-like geometry
     var segList = [];
     near.forEach(function (e) {
@@ -552,6 +516,594 @@
     return out;
   }
 
+  /* ====================== v1.5: full AutoCAD-style editing ====================== */
+  function P2(q) { return { x: q[0], y: q[1] }; }
+  function A2(p) { return [p.x, p.y]; }
+  function lerp(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+
+  // Snap points for any entity (doc needed for block inserts).
+  function snapCandidatesOf(doc, e) {
+    var out = snapCandidates(e);
+    function add(x, y, kind) { out.push({ x: x, y: y, kind: kind }); }
+    if (e.type === 'ellipse') {
+      add(e.cx, e.cy, 'center');
+      var p = M().ellipsePoints(e);
+      [0, 18, 36, 54].forEach(function (i) { add(p[i][0], p[i][1], 'quad'); });
+    } else if (e.type === 'leader') e.pts.forEach(function (q) { add(q[0], q[1], 'end'); });
+    else if (e.type === 'dimlin' || e.type === 'dimang') { add(e.x1, e.y1, 'end'); add(e.x2, e.y2, 'end'); }
+    else if (e.type === 'dimrad') add(e.cx, e.cy, 'center');
+    else if (e.type === 'insert') {
+      add(e.x, e.y, 'ins');
+      M().primitives(doc, e).forEach(function (pr) {
+        if (pr.k === 'poly' && pr.pts.length <= 8) pr.pts.forEach(function (q) { add(q[0], q[1], 'end'); });
+        else if (pr.k === 'circle') add(pr.cx, pr.cy, 'center');
+      });
+    }
+    return out;
+  }
+
+  // Transforms for the v1.5 types (called from transformEntity).
+  function transformNew(e, n, P, info, k) {
+    if (e.type === 'ellipse') {
+      var c = P(e.cx, e.cy); n.cx = c[0]; n.cy = c[1]; n.rx = e.rx * Math.abs(k); n.ry = e.ry * Math.abs(k);
+      if (info.kind === 'rotate') n.rot = norm360((e.rot || 0) - info.deg);
+      else if (info.kind === 'mirror') n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
+      return n;
+    }
+    if (e.type === 'hatch' || e.type === 'leader') {
+      n.pts = e.pts.map(function (q) { return P(q[0], q[1]); });
+      if (e.type === 'hatch' && info.kind === 'rotate') n.angle = (e.angle || 0) + info.deg;
+      return n;
+    }
+    if (e.type === 'insert') {
+      var ip = P(e.x, e.y); n.x = ip[0]; n.y = ip[1];
+      if (info.kind === 'rotate') n.rot = norm360((e.rot || 0) - info.deg);
+      else if (info.kind === 'mirror') n.rot = norm360(2 * info.axisDeg - (e.rot || 0));
+      else if (info.kind === 'scale') n.scale = (e.scale || 1) * Math.abs(k);
+      return n;
+    }
+    if (e.type === 'dimlin' || e.type === 'dimang') {
+      var a = P(e.x1, e.y1), b = P(e.x2, e.y2);
+      n.x1 = a[0]; n.y1 = a[1]; n.x2 = b[0]; n.y2 = b[1];
+      if (e.type === 'dimlin') {
+        var pp = P(e.px, e.py); n.px = pp[0]; n.py = pp[1];
+        if (info.kind === 'rotate' && Math.round(norm360(info.deg) / 90) % 2 === 1) n.dir = e.dir === 'v' ? 'h' : 'v';
+      } else {
+        var cc = P(e.cx, e.cy); n.cx = cc[0]; n.cy = cc[1]; n.r = e.r * Math.abs(k);
+      }
+      return n;
+    }
+    if (e.type === 'dimrad') {
+      var rc = P(e.cx, e.cy); n.cx = rc[0]; n.cy = rc[1]; n.r = e.r * Math.abs(k);
+      if (info.kind === 'rotate') n.ang = norm360((e.ang || 0) - info.deg);
+      else if (info.kind === 'mirror') n.ang = norm360(2 * info.axisDeg - (e.ang || 0));
+      return n;
+    }
+    return null;
+  }
+
+  /* ---------- explode (v1.5: also blocks, dimensions, hatches, ellipses) ---------- */
+  function explodeAny(doc, e) {
+    var simple = explodeEntity(e);
+    if (simple) return simple;
+    if (e.type === 'insert') {
+      var def = doc.blocks && doc.blocks[e.block];
+      if (!def) return null;
+      var sc = e.scale || 1, b = def.base;
+      var opS = transformOp('scale', { x: b[0], y: b[1] }, null, sc);
+      var opR = transformOp('rotate', { x: b[0], y: b[1] }, null, -(e.rot || 0));   // model rot -> user degrees
+      var opM = transformOp('move', { x: b[0], y: b[1] }, { x: e.x, y: e.y });
+      var out = [];
+      def.entities.forEach(function (ch) {
+        var c1 = transformEntity(ch, opS.T, opS.info);
+        var c2 = c1 && transformEntity(c1, opR.T, opR.info);
+        var c3 = c2 && transformEntity(c2, opM.T, opM.info);
+        if (c3) { if (!doc.layers[c3.layer]) c3.layer = e.layer; delete c3.group; out.push(c3); }
+      });
+      return out;
+    }
+    if (e.type === 'ellipse' || e.type === 'spline') {
+      var path = M().pathOf(e);
+      return [{ type: 'pline', layer: e.layer, pts: path.pts, closed: !!path.closed || e.type === 'ellipse' }];
+    }
+    if (e.type === 'hatch' || e.type === 'dim' || e.type === 'dimlin' || e.type === 'dimang' || e.type === 'dimrad' || e.type === 'leader') {
+      var res = [];
+      M().primitives(doc, e).forEach(function (p) {
+        if (p.k === 'poly') {
+          for (var i = 0; i + 1 < p.pts.length; i++) res.push({ type: 'line', layer: e.layer, x1: p.pts[i][0], y1: p.pts[i][1], x2: p.pts[i + 1][0], y2: p.pts[i + 1][1] });
+          if (p.closed) { var z = p.pts.length - 1; res.push({ type: 'line', layer: e.layer, x1: p.pts[z][0], y1: p.pts[z][1], x2: p.pts[0][0], y2: p.pts[0][1] }); }
+        } else if (p.k === 'text') res.push({ type: 'text', layer: e.layer, x: p.x, y: p.y, text: p.text, h: p.h });
+      });
+      return res;
+    }
+    return null;
+  }
+
+  /* ---------- geometry of targets and cutters ---------- */
+  function circleCircle(c1, c2) {
+    var dx = c2.cx - c1.cx, dy = c2.cy - c1.cy, d = Math.hypot(dx, dy);
+    if (d < EPS || d > c1.r + c2.r || d < Math.abs(c1.r - c2.r)) return [];
+    var a = (c1.r * c1.r - c2.r * c2.r + d * d) / (2 * d), h2 = c1.r * c1.r - a * a;
+    var h = h2 > 0 ? Math.sqrt(h2) : 0;
+    var mx = c1.cx + a * dx / d, my = c1.cy + a * dy / d;
+    return [[mx + h * dy / d, my - h * dx / d], [mx - h * dy / d, my + h * dx / d]];
+  }
+  // What other objects cut with: segments, plus exact circles and arcs.
+  function cutters(doc, skipId) {
+    var segs = [], circles = [];
+    doc.entities.forEach(function (o) {
+      if (o.id === skipId || !M().isSelectable(doc, o, { includeLocked: true })) return;
+      if (o.type === 'circle' || o.type === 'arc') { circles.push(o); return; }
+      if (o.type === 'ellipse' || o.type === 'spline' || o.type === 'leader') {
+        var pth = M().pathOf(o), pp = pth.pts;
+        for (var i = 0; i + 1 < pp.length; i++) segs.push([pp[i], pp[i + 1]]);
+        if (pth.closed) segs.push([pp[pp.length - 1], pp[0]]);
+        return;
+      }
+      cutSegments(doc, o).forEach(function (s) { segs.push(s); });
+    });
+    return { segs: segs, circles: circles };
+  }
+  // Intersection points of a segment a-b (t in [0,1]) with the cutters: returns t values.
+  function segHits(a, b, cut, unbounded) {
+    var ts = [];
+    cut.segs.forEach(function (s) {
+      var t = segSegT(a, b, s[0], s[1]);
+      if (t !== null && (unbounded || (t >= -1e-9 && t <= 1 + 1e-9))) ts.push(t);
+    });
+    cut.circles.forEach(function (o) {
+      segCircleT(a, b, o.cx, o.cy, o.r).forEach(function (t) {
+        if (!unbounded && (t < -1e-9 || t > 1 + 1e-9)) return;
+        if (onArc(o, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))) ts.push(t);
+      });
+    });
+    return ts;
+  }
+  // Intersection angles (model degrees) of the circle (cx,cy,r) with the cutters.
+  function circleHits(cx, cy, r, cut) {
+    var angs = [];
+    var me = { cx: cx, cy: cy, r: r };
+    cut.segs.forEach(function (s) {
+      segCircleT(s[0], s[1], cx, cy, r).forEach(function (t) {
+        if (t < -1e-9 || t > 1 + 1e-9) return;
+        var q = lerp(s[0], s[1], t);
+        angs.push(norm360(deg(Math.atan2(q[1] - cy, q[0] - cx))));
+      });
+    });
+    cut.circles.forEach(function (o) {
+      circleCircle(me, o).forEach(function (q) {
+        if (onArc(o, q[0], q[1])) angs.push(norm360(deg(Math.atan2(q[1] - cy, q[0] - cx))));
+      });
+    });
+    return angs;
+  }
+
+  // Polyline as a list of segments with cumulative length.
+  function polyParam(pts, closed) {
+    var segs = [], L = 0, n = pts.length, count = closed ? n : n - 1;
+    for (var i = 0; i < count; i++) {
+      var a = pts[i], b = pts[(i + 1) % n], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      segs.push({ a: a, b: b, s0: L, len: len }); L += len;
+    }
+    return { segs: segs, total: L };
+  }
+  function polyPointAt(pp, s) {
+    for (var i = 0; i < pp.segs.length; i++) {
+      var g = pp.segs[i];
+      if (s <= g.s0 + g.len + 1e-9 || i === pp.segs.length - 1) return lerp(g.a, g.b, g.len ? Math.max(0, Math.min(1, (s - g.s0) / g.len)) : 0);
+    }
+    return pp.segs[0].a;
+  }
+  // Vertices of the polyline between arc-length positions s1 < s2.
+  function polySlice(pp, s1, s2) {
+    var out = [polyPointAt(pp, s1)];
+    pp.segs.forEach(function (g) { if (g.s0 > s1 + 1e-9 && g.s0 < s2 - 1e-9) out.push(g.a); });
+    out.push(polyPointAt(pp, s2));
+    return out;
+  }
+  function polyProject(pp, p) {
+    var best = 0, bd = Infinity;
+    pp.segs.forEach(function (g) {
+      var dx = g.b[0] - g.a[0], dy = g.b[1] - g.a[1], L2 = dx * dx + dy * dy;
+      var t = L2 ? Math.max(0, Math.min(1, ((p.x - g.a[0]) * dx + (p.y - g.a[1]) * dy) / L2)) : 0;
+      var d = Math.hypot(p.x - (g.a[0] + t * dx), p.y - (g.a[1] + t * dy));
+      if (d < bd) { bd = d; best = g.s0 + t * g.len; }
+    });
+    return best;
+  }
+  function polyHits(pp, cut) {
+    var ss = [];
+    pp.segs.forEach(function (g) { segHits(g.a, g.b, cut).forEach(function (t) { ss.push(g.s0 + t * g.len); }); });
+    return ss;
+  }
+  function base(e) { var b = clone(e); delete b.id; return b; }
+
+  /* ---------- trim (any line-like object, circle, arc) ---------- */
+  // Removes the part of e that contains p, between its nearest crossings. Returns {ents} or {err}.
+  function trimEntity(doc, e, p) {
+    var cut = cutters(doc, e.id);
+    return cutAt(e, p, function (pp) { return polyHits(pp, cut); }, function (cx, cy, r) { return circleHits(cx, cy, r, cut); });
+  }
+  // shared by trim and break: hitsPoly(pp) -> arc-length positions; hitsCircle(cx,cy,r) -> angles
+  function cutAt(e, p, hitsPoly, hitsCircle, forced) {
+    var b0 = base(e);
+    if (e.type === 'line' || e.type === 'pline' || e.type === 'rect' || e.type === 'wall') {
+      var path = e.type === 'line' || e.type === 'wall' ? { pts: [[e.x1, e.y1], [e.x2, e.y2]], closed: false } : M().pathOf(e);
+      var pp = polyParam(path.pts, path.closed);
+      if (pp.total < EPS) return { err: 'cad.err.trimType' };
+      var sp = polyProject(pp, p);
+      var ss = forced || hitsPoly(pp).filter(function (s) { return s > 1e-6 && s < pp.total - 1e-6; });
+      var lo = null, hi = null;
+      ss.forEach(function (s) { if (s < sp && (lo === null || s > lo)) lo = s; if (s > sp && (hi === null || s < hi)) hi = s; });
+      var make = function (pts) {
+        if (e.type === 'line' || e.type === 'wall') return Object.assign({}, b0, { x1: pts[0][0], y1: pts[0][1], x2: pts[pts.length - 1][0], y2: pts[pts.length - 1][1] });
+        return { type: 'pline', layer: e.layer, pts: pts, closed: false, color: e.color, linetype: e.linetype, lw: e.lw };
+      };
+      if (path.closed) {
+        if (ss.length < 2) return { err: 'cad.err.trimNone' };
+        // closed: the kept part runs from hi round to lo
+        if (lo === null) lo = Math.max.apply(null, ss);
+        if (hi === null) hi = Math.min.apply(null, ss);
+        var kept = hi < lo ? polySlice(pp, hi, lo) : polySlice(pp, hi, pp.total).concat(polySlice(pp, 0, lo).slice(1));
+        return { ents: [clean(make(kept))] };
+      }
+      if (lo === null && hi === null) return { err: 'cad.err.trimNone' };
+      var out = [];
+      if (lo !== null) out.push(make(polySlice(pp, 0, lo)));
+      if (hi !== null) out.push(make(polySlice(pp, hi, pp.total)));
+      return { ents: out.map(clean) };
+    }
+    if (e.type === 'circle' || e.type === 'arc') {
+      var full = e.type === 'circle';
+      var a1 = full ? 0 : e.a1, sw = full ? 360 : M().arcSweep(e.a1, e.a2);
+      var ap = norm360(deg(Math.atan2(p.y - e.cy, p.x - e.cx)));
+      var rel = function (a) { return norm360(a - a1); };
+      var rp = rel(ap);
+      // a circle has no ends, so a crossing at 0 degrees counts; an arc's own ends do not
+      var hs = (forced || hitsCircle(e.cx, e.cy, e.r)).map(rel).filter(function (r) { return full ? r < 360 - 1e-9 : (r > 1e-6 && r < sw - 1e-6); });
+      if (full) {
+        if (hs.length < 2) return { err: 'cad.err.trimNone' };
+        var below = hs.filter(function (r) { return r < rp; }), above = hs.filter(function (r) { return r > rp; });
+        var lo2 = below.length ? Math.max.apply(null, below) : Math.max.apply(null, hs);
+        var hi2 = above.length ? Math.min.apply(null, above) : Math.min.apply(null, hs);
+        return { ents: [{ type: 'arc', layer: e.layer, cx: e.cx, cy: e.cy, r: e.r, a1: norm360(a1 + hi2), a2: norm360(a1 + lo2), color: e.color, linetype: e.linetype, lw: e.lw }].map(clean) };
+      }
+      var lo3 = null, hi3 = null;
+      hs.forEach(function (r) { if (r < rp && (lo3 === null || r > lo3)) lo3 = r; if (r > rp && (hi3 === null || r < hi3)) hi3 = r; });
+      if (lo3 === null && hi3 === null) return { err: 'cad.err.trimNone' };
+      var res = [];
+      if (lo3 !== null) res.push(Object.assign({}, b0, { a1: e.a1, a2: norm360(a1 + lo3) }));
+      if (hi3 !== null) res.push(Object.assign({}, b0, { a1: norm360(a1 + hi3), a2: e.a2 }));
+      return { ents: res };
+    }
+    return { err: 'cad.err.trimType' };
+  }
+  function clean(o) { Object.keys(o).forEach(function (k) { if (o[k] === undefined) delete o[k]; }); return o; }
+  // Compatibility with v1.4 callers and tests.
+  function trimLine(doc, e, p) {
+    if (e.type !== 'line') return { err: 'cad.err.trimType' };
+    var r = trimEntity(doc, e, p);
+    return r.err ? r : { lines: r.ents };
+  }
+
+  /* ---------- extend (line, open polyline end, arc end) to the nearest boundary ---------- */
+  function extendEntity(doc, e, p) {
+    var cut = cutters(doc, e.id);
+    if (e.type === 'line' || e.type === 'pline') {
+      var pts = e.type === 'line' ? [[e.x1, e.y1], [e.x2, e.y2]] : e.pts.map(function (q) { return [q[0], q[1]]; });
+      if (e.type === 'pline' && e.closed) return { err: 'cad.err.extendType' };
+      var n = pts.length;
+      var atEnd = Math.hypot(p.x - pts[n - 1][0], p.y - pts[n - 1][1]) < Math.hypot(p.x - pts[0][0], p.y - pts[0][1]);
+      var a = atEnd ? pts[n - 2] : pts[1], b = atEnd ? pts[n - 1] : pts[0];
+      var best = null;
+      segHits(a, b, cut, true).forEach(function (t) { if (t > 1 + 1e-6 && (best === null || t < best)) best = t; });
+      if (best === null) return { err: 'cad.err.extendNone' };
+      var q = lerp(a, b, best);
+      if (atEnd) pts[n - 1] = q; else pts[0] = q;
+      var n2 = base(e);
+      if (e.type === 'line') { n2.x1 = pts[0][0]; n2.y1 = pts[0][1]; n2.x2 = pts[1][0]; n2.y2 = pts[1][1]; } else n2.pts = pts;
+      return { ent: n2 };
+    }
+    if (e.type === 'arc') {
+      var sw = M().arcSweep(e.a1, e.a2);
+      var e1 = [e.cx + e.r * Math.cos(rad(e.a1)), e.cy + e.r * Math.sin(rad(e.a1))];
+      var e2 = [e.cx + e.r * Math.cos(rad(e.a1 + sw)), e.cy + e.r * Math.sin(rad(e.a1 + sw))];
+      var toEnd = Math.hypot(p.x - e2[0], p.y - e2[1]) < Math.hypot(p.x - e1[0], p.y - e1[1]);
+      var angs = circleHits(e.cx, e.cy, e.r, cut);
+      var bestA = null;
+      angs.forEach(function (a) {
+        var d = toEnd ? norm360(a - (e.a1 + sw)) : norm360(e.a1 - a);
+        if (d > 1e-6 && d < 360 - sw && (bestA === null || d < bestA.d)) bestA = { a: a, d: d };
+      });
+      if (!bestA) return { err: 'cad.err.extendNone' };
+      var n3 = base(e);
+      if (toEnd) n3.a2 = norm360(bestA.a); else n3.a1 = norm360(bestA.a);
+      return { ent: n3 };
+    }
+    return { err: 'cad.err.extendType' };
+  }
+
+  /* ---------- fillet and chamfer between two lines ---------- */
+  // pA, pB: pick points on each line (the kept sides). r = 0 gives a sharp corner.
+  function cornerOf(l1, l2, pA, pB) {
+    var a1 = [l1.x1, l1.y1], a2 = [l1.x2, l1.y2], b1 = [l2.x1, l2.y1], b2 = [l2.x2, l2.y2];
+    var I = lineIntersect(a1, a2, b1, b2);
+    if (!I) return null;
+    function kept(p1, p2, pick) {
+      // the end of the line on the picked side of the corner stays; the direction from I towards it
+      var dx = p2[0] - p1[0], dy = p2[1] - p1[1], L2 = dx * dx + dy * dy;
+      var tI = ((I[0] - p1[0]) * dx + (I[1] - p1[1]) * dy) / L2, tp = ((pick.x - p1[0]) * dx + (pick.y - p1[1]) * dy) / L2;
+      var far = tp >= tI ? p2 : p1;
+      var L = Math.hypot(far[0] - I[0], far[1] - I[1]);
+      if (L < EPS) { far = tp >= tI ? p1 : p2; L = Math.hypot(far[0] - I[0], far[1] - I[1]); }
+      return { far: far, u: [(far[0] - I[0]) / L, (far[1] - I[1]) / L], len: L };
+    }
+    return { I: I, A: kept(a1, a2, pA), B: kept(b1, b2, pB) };
+  }
+  function filletLines(l1, l2, pA, pB, r) {
+    if (l1.type !== 'line' || l2.type !== 'line') return { err: 'cad.err.filletType' };
+    var c = cornerOf(l1, l2, pA, pB);
+    if (!c) return { err: 'cad.err.parallel' };
+    var la = base(l1), lb = base(l2);
+    var set = function (L, far, end) { L.x1 = far[0]; L.y1 = far[1]; L.x2 = end[0]; L.y2 = end[1]; return L; };
+    if (!(r > 0)) return { ents: [set(la, c.A.far, c.I), set(lb, c.B.far, c.I)] };
+    var cos = c.A.u[0] * c.B.u[0] + c.A.u[1] * c.B.u[1], th = Math.acos(Math.max(-1, Math.min(1, cos)));
+    if (th < 1e-6 || Math.PI - th < 1e-6) return { err: 'cad.err.parallel' };
+    var d = r / Math.tan(th / 2);
+    if (d > c.A.len + 1e-6 || d > c.B.len + 1e-6) return { err: 'cad.err.filletBig' };
+    var T1 = [c.I[0] + c.A.u[0] * d, c.I[1] + c.A.u[1] * d], T2 = [c.I[0] + c.B.u[0] * d, c.I[1] + c.B.u[1] * d];
+    var bis = [c.A.u[0] + c.B.u[0], c.A.u[1] + c.B.u[1]], bl = Math.hypot(bis[0], bis[1]);
+    var h = r / Math.sin(th / 2);
+    var C = [c.I[0] + bis[0] / bl * h, c.I[1] + bis[1] / bl * h];
+    var t1 = norm360(deg(Math.atan2(T1[1] - C[1], T1[0] - C[0]))), t2 = norm360(deg(Math.atan2(T2[1] - C[1], T2[0] - C[0])));
+    var arc = norm360(t2 - t1) <= 180 ? { a1: t1, a2: t2 } : { a1: t2, a2: t1 };
+    return { ents: [set(la, c.A.far, T1), set(lb, c.B.far, T2),
+      clean({ type: 'arc', layer: l1.layer, cx: C[0], cy: C[1], r: r, a1: arc.a1, a2: arc.a2, color: l1.color, linetype: l1.linetype, lw: l1.lw })] };
+  }
+  function chamferLines(l1, l2, pA, pB, d1, d2) {
+    if (l1.type !== 'line' || l2.type !== 'line') return { err: 'cad.err.filletType' };
+    var c = cornerOf(l1, l2, pA, pB);
+    if (!c) return { err: 'cad.err.parallel' };
+    if (d1 > c.A.len + 1e-6 || d2 > c.B.len + 1e-6) return { err: 'cad.err.filletBig' };
+    var C1 = [c.I[0] + c.A.u[0] * d1, c.I[1] + c.A.u[1] * d1], C2 = [c.I[0] + c.B.u[0] * d2, c.I[1] + c.B.u[1] * d2];
+    var la = base(l1), lb = base(l2);
+    la.x1 = c.A.far[0]; la.y1 = c.A.far[1]; la.x2 = C1[0]; la.y2 = C1[1];
+    lb.x1 = c.B.far[0]; lb.y1 = c.B.far[1]; lb.x2 = C2[0]; lb.y2 = C2[1];
+    return { ents: [la, lb, clean({ type: 'line', layer: l1.layer, x1: C1[0], y1: C1[1], x2: C2[0], y2: C2[1], color: l1.color, linetype: l1.linetype, lw: l1.lw })] };
+  }
+
+  /* ---------- break: remove the part between two points (or split at one point) ---------- */
+  function breakEntity(e, p1, p2) {
+    if (e.type === 'line' || e.type === 'pline' || e.type === 'rect') {
+      var path = e.type === 'line' ? { pts: [[e.x1, e.y1], [e.x2, e.y2]], closed: false } : M().pathOf(e);
+      var pp = polyParam(path.pts, path.closed);
+      var s1 = polyProject(pp, p1), s2 = polyProject(pp, p2);
+      if (s1 > s2) { var t = s1; s1 = s2; s2 = t; }
+      if (path.closed && Math.abs(s2 - s1) < 1e-6) return { err: 'cad.err.breakClosed' };
+      if (Math.abs(s2 - s1) < 1e-6) {
+        // break at a point: two pieces that touch
+        var mk = function (pts) {
+          if (e.type === 'line') return Object.assign(base(e), { x1: pts[0][0], y1: pts[0][1], x2: pts[pts.length - 1][0], y2: pts[pts.length - 1][1] });
+          return clean({ type: 'pline', layer: e.layer, pts: pts, closed: false, color: e.color, linetype: e.linetype, lw: e.lw });
+        };
+        if (s1 < 1e-6 || s1 > pp.total - 1e-6) return { err: 'cad.err.breakEnd' };
+        return { ents: [mk(polySlice(pp, 0, s1)), mk(polySlice(pp, s1, pp.total))] };
+      }
+      var mid = polyPointAt(pp, (s1 + s2) / 2);
+      return cutAt(e, P2(mid), null, null, [s1, s2]);
+    }
+    if (e.type === 'circle' || e.type === 'arc') {
+      var a1 = norm360(deg(Math.atan2(p1.y - e.cy, p1.x - e.cx))), a2 = norm360(deg(Math.atan2(p2.y - e.cy, p2.x - e.cx)));
+      if (e.type === 'circle') {
+        if (Math.abs(a1 - a2) < 1e-6) return { err: 'cad.err.breakClosed' };
+        // AutoCAD removes the part counter-clockwise on screen from the first to the second point
+        return { ents: [clean({ type: 'arc', layer: e.layer, cx: e.cx, cy: e.cy, r: e.r, a1: a1, a2: a2, color: e.color, linetype: e.linetype, lw: e.lw })] };
+      }
+      var midA = rad(e.a1 + M().arcSweep(e.a1, e.a2) / 2);
+      if (Math.abs(a1 - a2) < 1e-6) {
+        return cutAt(e, { x: e.cx + e.r * Math.cos(midA), y: e.cy + e.r * Math.sin(midA) }, null, null, [a1, a1]);
+      }
+      var rel = function (a) { return norm360(a - e.a1); };
+      var m = (rel(a1) + rel(a2)) / 2 + e.a1;
+      return cutAt(e, { x: e.cx + e.r * Math.cos(rad(m)), y: e.cy + e.r * Math.sin(rad(m)) }, null, null, [a1, a2]);
+    }
+    return { err: 'cad.err.breakType' };
+  }
+
+  /* ---------- join touching lines, polylines and arcs into one polyline ---------- */
+  function joinEntities(ents, tol) {
+    tol = tol || 0.5;
+    var chains = ents.map(function (e) {
+      if (e.type === 'line') return { e: e, pts: [[e.x1, e.y1], [e.x2, e.y2]] };
+      if ((e.type === 'pline' && !e.closed) || e.type === 'arc') return { e: e, pts: M().pathOf(e).pts.map(function (q) { return [q[0], q[1]]; }) };
+      return null;
+    }).filter(Boolean);
+    if (chains.length < 2) return { err: 'cad.err.joinNone' };
+    var near = function (a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1]) <= tol; };
+    var path = chains.shift().pts, used = 1, progress = true;
+    while (chains.length && progress) {
+      progress = false;
+      for (var i = 0; i < chains.length; i++) {
+        var c = chains[i].pts, h = path[0], t = path[path.length - 1];
+        if (near(t, c[0])) path = path.concat(c.slice(1));
+        else if (near(t, c[c.length - 1])) path = path.concat(c.slice().reverse().slice(1));
+        else if (near(h, c[c.length - 1])) path = c.concat(path.slice(1));
+        else if (near(h, c[0])) path = c.slice().reverse().concat(path.slice(1));
+        else continue;
+        chains.splice(i, 1); used++; progress = true; break;
+      }
+    }
+    if (used < 2) return { err: 'cad.err.joinNone' };
+    var closed = path.length > 3 && near(path[0], path[path.length - 1]);
+    if (closed) path = path.slice(0, -1);
+    var first = ents[0];
+    return { ent: clean({ type: 'pline', layer: first.layer, pts: path, closed: closed, color: first.color, linetype: first.linetype, lw: first.lw }), used: used, left: chains.length };
+  }
+
+  /* ---------- stretch: move the points inside a crossing window ---------- */
+  function stretchEntity(e, box, dx, dy) {
+    var x1 = Math.min(box.a.x, box.b.x), x2 = Math.max(box.a.x, box.b.x), y1 = Math.min(box.a.y, box.b.y), y2 = Math.max(box.a.y, box.b.y);
+    var inB = function (x, y) { return x >= x1 && x <= x2 && y >= y1 && y <= y2; };
+    var n = base(e), moved = false;
+    var mv = function (kx, ky) { if (inB(n[kx], n[ky])) { n[kx] += dx; n[ky] += dy; moved = true; } };
+    if (e.type === 'line' || e.type === 'wall' || e.type === 'dim' || e.type === 'dimlin' || e.type === 'dimang') {
+      mv('x1', 'y1'); mv('x2', 'y2');
+      if (e.type === 'dimlin' && inB(e.x1, e.y1) && inB(e.x2, e.y2)) { n.px += dx; n.py += dy; }
+    } else if (e.type === 'pline' || e.type === 'spline' || e.type === 'leader' || e.type === 'hatch') {
+      n.pts = e.pts.map(function (q) { if (inB(q[0], q[1])) { moved = true; return [q[0] + dx, q[1] + dy]; } return [q[0], q[1]]; });
+    } else if (e.type === 'rect') {
+      var c = M().pathOf(e).pts.map(function (q) { if (inB(q[0], q[1])) { moved = true; return [q[0] + dx, q[1] + dy]; } return q; });
+      if (!moved) return null;
+      if (axisAligned(c)) {
+        var xs = c.map(function (q) { return q[0]; }), ys = c.map(function (q) { return q[1]; });
+        n.x = Math.min.apply(null, xs); n.y = Math.min.apply(null, ys); n.w = Math.max.apply(null, xs) - n.x; n.h = Math.max.apply(null, ys) - n.y;
+      } else n = { type: 'pline', layer: e.layer, pts: c, closed: true };
+      return n;
+    } else {
+      var kp = e.type === 'circle' || e.type === 'arc' || e.type === 'ellipse' || e.type === 'dimrad' ? ['cx', 'cy'] : ['x', 'y'];
+      mv(kp[0], kp[1]);
+    }
+    return moved ? n : null;
+  }
+
+  /* ---------- arrays ---------- */
+  function arrayRect(e, rows, cols, dx, dy) {
+    var out = [];
+    for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+      if (!r && !c) continue;
+      var op = transformOp('move', { x: 0, y: 0 }, { x: c * dx, y: -r * dy });   // rows go up (user Y)
+      var t = transformEntity(e, op.T, op.info);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+  function arrayPolar(e, center, count, total, rotateItems) {
+    var out = [], step = (Math.abs(total) >= 360 ? total / count : total / Math.max(1, count - 1));
+    for (var i = 1; i < count; i++) {
+      var op = transformOp('rotate', center, null, step * i);
+      var t;
+      if (rotateItems) t = transformEntity(e, op.T, op.info);
+      else {
+        var ref = M().entityBounds({ sheet: { scale: 50 }, layers: {}, blocks: {} }, e);
+        var c0 = ref ? { x: (ref.minX + ref.maxX) / 2, y: (ref.minY + ref.maxY) / 2 } : center;
+        var q = op.T(c0);
+        var mv = transformOp('move', c0, q);
+        t = transformEntity(e, mv.T, mv.info);
+      }
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
+  /* ---------- hatch boundary from a closed object ---------- */
+  function boundaryOf(e) {
+    if (e.type === 'rect' || e.type === 'ellipse' || (e.type === 'pline' && e.closed) || e.type === 'hatch') return M().pathOf(e).pts;
+    if (e.type === 'circle') return M().arcPoints(e.cx, e.cy, e.r, 0, 360).slice(0, -1);
+    if (e.type === 'spline' && e.closed) return M().pathOf(e).pts;
+    return null;
+  }
+  function areaOf(e) {
+    if (e.type === 'circle') return Math.PI * e.r * e.r;
+    if (e.type === 'ellipse') return Math.PI * e.rx * e.ry;
+    var b = boundaryOf(e);
+    return b ? polyArea(b) : null;
+  }
+
+  /* ---------- polar tracking ---------- */
+  // Snap p onto the nearest multiple of inc (user degrees) from base when within tolDeg.
+  function polarTrack(base, p, inc, tolDeg) {
+    if (!base || !(inc > 0)) return null;
+    var d = dist(base, p);
+    if (d < EPS) return null;
+    var a = userAngle(base, p), k = Math.round(a / inc) * inc;
+    if (Math.abs(norm360(a - k + 180) - 180) > (tolDeg || 3)) return null;
+    var q = polarPoint(base, d * Math.cos(rad(a - k)), k);
+    return { x: q.x, y: q.y, angle: norm360(k) };
+  }
+
+  /* ---------- grips ---------- */
+  function gripsOf(e) {
+    var g = [];
+    function add(x, y, key) { g.push({ x: x, y: y, key: key }); }
+    if (e.type === 'line' || e.type === 'wall' || e.type === 'dim') { add(e.x1, e.y1, 'p1'); add(e.x2, e.y2, 'p2'); add((e.x1 + e.x2) / 2, (e.y1 + e.y2) / 2, 'mid'); }
+    else if (e.type === 'rect') { add(e.x, e.y, 'c0'); add(e.x + e.w, e.y, 'c1'); add(e.x + e.w, e.y + e.h, 'c2'); add(e.x, e.y + e.h, 'c3'); }
+    else if (e.type === 'circle') { add(e.cx, e.cy, 'center'); add(e.cx + e.r, e.cy, 'rad'); add(e.cx, e.cy - e.r, 'rad'); add(e.cx - e.r, e.cy, 'rad'); add(e.cx, e.cy + e.r, 'rad'); }
+    else if (e.type === 'arc') {
+      var sw = M().arcSweep(e.a1, e.a2);
+      add(e.cx, e.cy, 'center');
+      add(e.cx + e.r * Math.cos(rad(e.a1)), e.cy + e.r * Math.sin(rad(e.a1)), 'a1');
+      add(e.cx + e.r * Math.cos(rad(e.a1 + sw)), e.cy + e.r * Math.sin(rad(e.a1 + sw)), 'a2');
+      add(e.cx + e.r * Math.cos(rad(e.a1 + sw / 2)), e.cy + e.r * Math.sin(rad(e.a1 + sw / 2)), 'rad');
+    } else if (e.type === 'ellipse') {
+      var ep = M().ellipsePoints(e);
+      add(e.cx, e.cy, 'center'); add(ep[0][0], ep[0][1], 'rx'); add(ep[18][0], ep[18][1], 'ry');
+    } else if (e.type === 'pline' || e.type === 'spline' || e.type === 'leader' || e.type === 'hatch') e.pts.forEach(function (q, i) { add(q[0], q[1], 'v' + i); });
+    else if (e.type === 'dimlin') { add(e.x1, e.y1, 'p1'); add(e.x2, e.y2, 'p2'); add(e.px, e.py, 'pos'); }
+    else if (e.type === 'dimang') { add(e.cx, e.cy, 'center'); add(e.x1, e.y1, 'p1'); add(e.x2, e.y2, 'p2'); }
+    else if (e.type === 'dimrad') add(e.cx, e.cy, 'center');
+    else if (e.type === 'text' || e.type === 'sym' || e.type === 'insert') add(e.x, e.y, 'ins');
+    return g;
+  }
+  // The entity after dragging grip `key` from its place to point q.
+  function applyGrip(e, key, q) {
+    var n = base(e), g = gripsOf(e).filter(function (x) { return x.key === key; })[0];
+    if (!g) return null;
+    var dx = q.x - g.x, dy = q.y - g.y;
+    if (key === 'p1') { n.x1 = q.x; n.y1 = q.y; }
+    else if (key === 'p2') { n.x2 = q.x; n.y2 = q.y; }
+    else if (key === 'mid' || key === 'center' || key === 'ins') {
+      var op = transformOp('move', g, q);
+      var moved = transformEntity(e, op.T, op.info);
+      if (moved && e.id !== undefined) delete moved.id;
+      return moved;
+    } else if (key === 'pos') { n.px = q.x; n.py = q.y; }
+    else if (/^c[0-3]$/.test(key)) {
+      var i = Number(key[1]), c = M().pathOf(e).pts, opp = c[(i + 2) % 4];
+      n.x = Math.min(opp[0], q.x); n.y = Math.min(opp[1], q.y); n.w = Math.abs(q.x - opp[0]); n.h = Math.abs(q.y - opp[1]);
+      if (!(n.w > 0 && n.h > 0)) return null;
+    } else if (key === 'rad') { n.r = Math.hypot(q.x - e.cx, q.y - e.cy); if (!(n.r > 0)) return null; }
+    else if (key === 'a1' || key === 'a2') {
+      var a = norm360(deg(Math.atan2(q.y - e.cy, q.x - e.cx)));
+      if (key === 'a1') n.a1 = a; else n.a2 = a;
+    } else if (key === 'rx' || key === 'ry') {
+      var r = Math.hypot(q.x - e.cx, q.y - e.cy);
+      if (!(r > 0)) return null;
+      n[key] = r;
+      if (key === 'rx') n.rot = deg(Math.atan2(q.y - e.cy, q.x - e.cx));
+    } else if (/^v\d+$/.test(key)) {
+      var vi = Number(key.slice(1));
+      n.pts = e.pts.map(function (p, j) { return j === vi ? [q.x, q.y] : [p[0], p[1]]; });
+    }
+    void dx; void dy;
+    return n;
+  }
+
+  /* ---------- blocks ---------- */
+  function cleanBlockName(name) { return String(name || '').trim().replace(/[<>/\\\\":;?*|=`]/g, '_').slice(0, 60); }
+  // New block from entities `ids` with base point; the originals are replaced by one insert. {doc, id} or {err}.
+  function makeBlock(doc, name, basePt, ids) {
+    var nm = cleanBlockName(name);
+    if (!nm) return { err: 'cad.err.blockName' };
+    if (doc.blocks && doc.blocks[nm]) return { err: 'cad.err.blockExists' };
+    var set = {};
+    ids.forEach(function (id) { set[String(id)] = true; });
+    var picked = doc.entities.filter(function (e) { return set[String(e.id)]; });
+    if (!picked.length) return { err: 'cad.nothingSelected' };
+    var next = M().cloneDoc(doc);
+    next.blocks = next.blocks || {};
+    next.blocks[nm] = { base: [basePt.x, basePt.y], entities: picked.map(function (e) { var c = clone(e); delete c.id; delete c.group; return c; }) };
+    next.entities = next.entities.filter(function (e) { return !set[String(e.id)]; });
+    var r = M().addEntity(next, { type: 'insert', block: nm, x: basePt.x, y: basePt.y, scale: 1, rot: 0, layer: picked[0].layer });
+    if (r.errors.length) return { err: r.errors[0].key };
+    return { doc: r.doc, id: r.id, name: nm };
+  }
+  function blockUsage(doc) {
+    var used = {};
+    function walk(ents) { ents.forEach(function (e) { if (e.type === 'insert') used[e.block] = (used[e.block] || 0) + 1; }); }
+    walk(doc.entities);
+    return used;
+  }
+
   UA.cad.draft = {
     ALIASES: ALIASES,
     normaliseText: normaliseText,
@@ -571,6 +1123,25 @@
     offsetEntity: offsetEntity,
     explodeEntity: explodeEntity,
     trimLine: trimLine,
+    trimEntity: trimEntity,
+    extendEntity: extendEntity,
+    filletLines: filletLines,
+    chamferLines: chamferLines,
+    breakEntity: breakEntity,
+    joinEntities: joinEntities,
+    stretchEntity: stretchEntity,
+    arrayRect: arrayRect,
+    arrayPolar: arrayPolar,
+    boundaryOf: boundaryOf,
+    areaOf: areaOf,
+    polarTrack: polarTrack,
+    gripsOf: gripsOf,
+    applyGrip: applyGrip,
+    makeBlock: makeBlock,
+    blockUsage: blockUsage,
+    cleanBlockName: cleanBlockName,
+    explodeAny: explodeAny,
+    snapCandidatesOf: snapCandidatesOf,
     findSnap: findSnap,
     entitiesInBox: entitiesInBox,
     properties: properties,
