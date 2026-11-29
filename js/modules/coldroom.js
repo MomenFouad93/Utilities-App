@@ -362,6 +362,54 @@
 
   function csvEscape(v) { return '"' + String(v === null || v === undefined ? '' : v).split('"').join('""') + '"'; }
 
+  // Take-off and negative-room notes (SPEC 2.8 and 2.9, v1.2). Strings for the take-off card.
+  UA.addStrings('ar', {
+    'coldroom.neg.title': 'ملاحظات الغرف السالبة (تحقق للمهندس، ليست قيماً محسوبة)',
+    'coldroom.neg.1': 'تحقق من وجود سخانات لإطار الباب وحوافه لمنع تكوّن الجليد عليها.',
+    'coldroom.neg.2': 'تحقق من عزل الأرضية أو تسخينها ضد رفع الصقيع، حسب تصميم الأساس.',
+    'coldroom.neg.3': 'تحقق من أن T_fp أدنى من T_room، ومن أن حمل إزالة الثلج (defrost) داخل في الحمل.',
+    'coldroom.to.title': 'حصر الألواح (Take-off)',
+    'coldroom.to.pw': 'عرض اللوح المطلوب (pw)',
+    'coldroom.to.need': 'أدخل عرض اللوح لحساب الحصر.',
+    'takeoff.f.L': 'الطول L', 'takeoff.f.W': 'العرض W', 'takeoff.f.H': 'الارتفاع H',
+    'takeoff.f.pw': 'عرض اللوح', 'takeoff.f.doorW': 'عرض الباب', 'takeoff.f.doorH': 'ارتفاع الباب',
+    'takeoff.err.num': 'قيمة غير صالحة أو غير موجبة: {field}',
+    'takeoff.err.door': 'عرض الباب أكبر من محيط الغرفة.',
+    'takeoff.warn.assume': 'افتراضات الحصر: الجدران بارتفاع الغرفة كاملاً (لوح واحد لكل عمود)، فتحة الباب لا تُخصم من عدد الألواح، والسقف والأرضية بطول L. تحقق من الطول المتاح عند المورد.',
+    'takeoff.s.walls': 'عدد ألواح الجدران',
+    'takeoff.s.ceil': 'عدد ألواح السقف (= الأرضية)',
+    'takeoff.s.track': 'طول U-profile للأرضية',
+    'takeoff.s.junction': 'طول خط الوصلة',
+    'takeoff.s.total': 'إجمالي مساحة الألواح (إجمالي، قبل خصم الفتحات)',
+    'takeoff.r.walls': 'ألواح الجدران (عدد)', 'takeoff.r.ceil': 'ألواح السقف (عدد)',
+    'takeoff.r.floor': 'ألواح الأرضية (عدد)', 'takeoff.r.area': 'إجمالي المساحة',
+    'takeoff.r.track': 'U-profile للأرضية', 'takeoff.r.junction': 'خط الوصلة',
+    'takeoff.r.door': 'مساحة الباب'
+  });
+  UA.addStrings('en', {
+    'coldroom.neg.title': 'Negative room notes (checks for the engineer, not computed values)',
+    'coldroom.neg.1': 'Check for door frame and edge heaters to prevent ice forming on them.',
+    'coldroom.neg.2': 'Check floor insulation or floor heating against frost heave, per the foundation design.',
+    'coldroom.neg.3': 'Check that T_fp is below T_room, and that defrost load is included in the load.',
+    'coldroom.to.title': 'Panel take-off',
+    'coldroom.to.pw': 'Panel width ordered (pw)',
+    'coldroom.to.need': 'Enter the panel width to compute the take-off.',
+    'takeoff.f.L': 'Length L', 'takeoff.f.W': 'Width W', 'takeoff.f.H': 'Height H',
+    'takeoff.f.pw': 'Panel width', 'takeoff.f.doorW': 'Door width', 'takeoff.f.doorH': 'Door height',
+    'takeoff.err.num': 'Invalid or non-positive value: {field}',
+    'takeoff.err.door': 'Door width is larger than the room perimeter.',
+    'takeoff.warn.assume': 'Take-off assumptions: walls run full room height (one panel per column), the door opening is not deducted from the panel count, and ceiling and floor run the full length L. Check the maximum length your supplier makes.',
+    'takeoff.s.walls': 'Wall panel count',
+    'takeoff.s.ceil': 'Ceiling panel count (= floor)',
+    'takeoff.s.track': 'Floor U-profile length',
+    'takeoff.s.junction': 'Wall-to-ceiling junction length',
+    'takeoff.s.total': 'Total panel area (gross, before openings)',
+    'takeoff.r.walls': 'Wall panels (count)', 'takeoff.r.ceil': 'Ceiling panels (count)',
+    'takeoff.r.floor': 'Floor panels (count)', 'takeoff.r.area': 'Total gross area',
+    'takeoff.r.track': 'Floor U-profile', 'takeoff.r.junction': 'Junction length',
+    'takeoff.r.door': 'Door area'
+  });
+
   UA.registerModule({
     id: 'coldroom',
     order: 30,
@@ -525,6 +573,50 @@
         return '﻿' + lines.join('\r\n');
       }
 
+      // Take-off card. Uses the room geometry from the form. Panel width is entered here, not in the engine.
+      function takeoffCard(input) {
+        var pw = NaN;
+        var body = UA.h('div', { class: 'stack' });
+        function redraw() {
+          body.innerHTML = '';
+          if (!(typeof pw === 'number' && isFinite(pw) && pw > 0)) {
+            body.appendChild(UA.warnings([UA.t('coldroom.to.need')], 'info'));
+            return;
+          }
+          var r = UA.calc.takeoff.panels({
+            L: input.roomLength, W: input.roomWidth, H: input.roomHeight, pw: pw,
+            doorW: input.doorWidth, doorH: input.doorHeight
+          });
+          if (!r.ok) {
+            body.appendChild(UA.warnings(r.errors.map(function (e) {
+              var vars = Object.assign({}, e.vars || {});
+              if (vars.field) vars.field = UA.t('takeoff.f.' + vars.field);
+              return UA.t(e.key, vars);
+            }), 'error'));
+            return;
+          }
+          body.appendChild(UA.resultTable([
+            { label: UA.t('takeoff.r.walls'), value: r.counts.walls, digits: 0 },
+            { label: UA.t('takeoff.r.ceil'), value: r.counts.ceiling, digits: 0 },
+            { label: UA.t('takeoff.r.floor'), value: r.counts.floor, digits: 0 },
+            { label: UA.t('takeoff.r.area'), value: r.value, unit: 'm²', digits: 2 },
+            { label: UA.t('takeoff.r.track'), value: r.uProfile, unit: 'm', digits: 2 },
+            { label: UA.t('takeoff.r.junction'), value: r.junction, unit: 'm', digits: 2 },
+            { label: UA.t('takeoff.r.door'), value: r.doorArea, unit: 'm²', digits: 2 }
+          ]));
+          body.appendChild(UA.warnings([UA.t('takeoff.warn.assume')], 'info'));
+          body.appendChild(UA.stepsBlock(r.steps.map(function (s) {
+            return Object.assign({}, s, { label: UA.t(s.label) });
+          })));
+        }
+        body.appendChild(UA.field({
+          id: 'cr-pw', label: UA.t('coldroom.to.pw'), value: '', unit: 'm',
+          onChange: function (n) { pw = n; redraw(); }
+        }));
+        redraw();
+        return UA.card(UA.t('coldroom.to.title'), body);
+      }
+
       function render(input, res) {
         out.innerHTML = '';
         out.appendChild(UA.warnings([UA.t('coldroom.disclaimer')], 'info'));
@@ -544,6 +636,11 @@
             }, 'ghost'))));
         out.appendChild(UA.card(UA.t('coldroom.breakdown'), breakdownTable(res)));
         out.appendChild(UA.card(UA.t('coldroom.thick'), thicknessTable(input)));
+        if (typeof input.tRoom === 'number' && input.tRoom < 0) {
+          out.appendChild(UA.card(UA.t('coldroom.neg.title'),
+            UA.warnings([UA.t('coldroom.neg.1'), UA.t('coldroom.neg.2'), UA.t('coldroom.neg.3')], 'info')));
+        }
+        out.appendChild(takeoffCard(input));
         var steps = res.steps.map(function (s) {
           return Object.assign({}, s, { label: UA.t(s.label) });
         });

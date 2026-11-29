@@ -44,7 +44,7 @@ Read this file and `docs/SPEC.md` before writing any code. Both are binding.
 | Owner | Files |
 |---|---|
 | lead (Claude) | `index.html`, `css/app.css`, `js/core/*`, `js/modules/home.js`, `js/modules/qualification.js`, `js/examples/qualification.js`, `tests/load-engine.js`, `docs/*` (except below), git |
-| calc-thermal | `js/calc/psychro.js`, `js/calc/loads.js`, `js/modules/psychro.js`, `js/modules/coldroom.js`, `js/modules/hvac.js`, `js/examples/psychro.js`, `js/examples/coldroom.js`, `js/examples/hvac.js`, `css/calc.css`, `tests/psychro.test.js`, `tests/loads.test.js` |
+| calc-thermal | `js/calc/psychro.js`, `js/calc/loads.js`, `js/calc/refrig.js`, `js/calc/takeoff.js`, `js/modules/refrig.js`, `js/examples/refrig.js`, `tests/refrig.test.js`, `js/modules/psychro.js`, `js/modules/coldroom.js`, `js/modules/hvac.js`, `js/examples/psychro.js`, `js/examples/coldroom.js`, `js/examples/hvac.js`, `css/calc.css`, `tests/psychro.test.js`, `tests/loads.test.js` |
 | calc-power | `js/calc/electrical.js`, `js/calc/bms.js`, `js/modules/electrical.js`, `js/modules/bms.js`, `js/examples/electrical.js`, `js/examples/bms.js`, `css/power.css`, `tests/electrical.test.js`, `tests/bms.test.js` |
 | cad | `js/pdf/pdfwriter.js`, `js/cad/symbols.js`, `js/cad/editor.js`, `js/modules/cad.js`, `js/examples/cad.js`, `css/cad.css`, `tests/pdf.test.js`, `tests/cad.test.js` |
 | rnd | `docs/benchmark.md` only |
@@ -59,7 +59,8 @@ Rules
   (`const UA = require('./load-engine.js')()`), which evaluates the core and calc files in order.
 
 ## 5. Module ids and order
-`home`(0), `cad`(10), `psychro`(20), `coldroom`(30), `hvac`(40), `electrical`(50), `bms`(60), `qualification`(70).
+`home`(0), `cad`(10), `psychro`(20), `coldroom`(30), `refrig`(35), `hvac`(40), `electrical`(50), `bms`(60), `qualification`(70).
+- refrig: التبريد: الضاغط والمبخر والتدقيق / Refrigeration: compressor, coils, audit
 Module titles (translations owned by the module author, keys `<id>.title`):
 - cad: الرسم والمخطط / Drawing and layout
 - psychro: السايكرومتري / Psychrometrics

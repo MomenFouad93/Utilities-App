@@ -294,12 +294,62 @@ and steady Q_cool = Q_gain + UA·(T_out − T_sp) = 2 + 0.6·10 = 8.0 kW.
 
 ---
 
-## 6. Compressor selection
+## 6. Refrigeration: swept volume, selection, coils, audit (`UA.calc.refrig`) [v1.2]
 
-Not in v1 with manufacturer data. The app takes a user-supplied catalog (JSON or pasted CSV)
-with capacity at the operating point (kW), electrical data and dimensions. It selects
-the smallest unit with capacity ≥ Q0 × (1 + margin). Sample entries are labelled
-SAMPLE and carry no manufacturer data. The UI must state this in plain text.
+Inputs the engineer supplies. The app ships none of them as manufacturer data:
+- q (refrigerating effect, kJ/kg) and v_s (suction specific volume, m³/kg), read from the engineer's
+  tables for the chosen refrigerant and evaporating temperature.
+- A catalog, imported as CSV: brand, model, type, refrigerant, voltage, Q_kW, P_kW, A, Vb_m3h.
+  The only built-in rows are labelled SAMPLE (fictional models, sample values).
+- Coil K values and temperature differences. Air is taken at ρ = 1.2 kg/m³ and cp = 1.006 kJ/(kg·K).
+  The page states both values.
+
+### 6.1 Swept volume
+ṁ = Q0 / q. V̇_theor = ṁ · v_s. Vb = V̇_theor / η_v × 3600 (m³/h).
+
+### 6.2 Selection from a catalog
+Coverage = Q_catalog / Q0. Status: under (< 100 %), ok (100 % to maxCover, default 120 %), over.
+The best fit is the ok model with the lowest P_kW. Refrigerant and voltage filters are optional.
+The result always states that the catalog rating basis must match the design conditions.
+
+### 6.3 Cross-reference by swept volume
+Rows with |Vb_cat − Vb| / Vb ≤ tol (default 5 %), nearest first.
+
+### 6.4 Evaporator and air
+A = Q · 1000 / (K · ΔT_m). V̇_air = Q · 3600 / (ρ · cp · ΔT_air). ACH = V̇_air / V_room (when a room volume is entered).
+The result carries a warning that the coil model is simplified.
+
+### 6.5 Condenser heat
+Qk = Q0 + P_elec. P_elec is the entered value, or the selected model's P_kW when none is entered.
+The condenser area uses the same coil equation with its own K and ΔT.
+
+### 6.6 Field audit
+SH = T_suction − T0. SC = Tk − T_liquid. Lift = Tk − T0.
+Warnings: negative superheat or subcooling (liquid-slugging or flash-gas risk). Range warnings only when the user enters a target.
+
+### 6.7 Not in the app (needs data the app does not hold)
+Discharge temperature (needs refrigerant tables). Liquid and suction pipe sizing (needs standard tables).
+Expansion valve and accessory selection (brand data). PU foam yield per panel (manufacturer data).
+
+### 6.8 Examples
+R1: compressor selection from the sample catalog, Q0 = 8 kW, R404A, 400 V 3Ph. Best fit SA-10 (112.5 %, 3.0 kW).
+R2: field audit, SH = 8 K and SC = 4 K against targets of 5–15 K and 3–8 K.
+R3: evaporator 62.5 m² and air 5964 m³/h for 10 kW. Condenser Qk = 13.5 kW, area 45 m².
+
+## 2.8 Panel take-off (`UA.calc.takeoff.panels`) [v1.2]
+
+Panel width pw is an input, because the supplier sets it. Walls run full room height (one panel per column).
+Ceiling and floor run the full length L, stacked across the width W. n_w = ⌈2(L+W) / pw⌉, n_c = n_f = ⌈W / pw⌉.
+Gross areas are shown and door openings are not deducted from the count. U-profile (floor track) = 2(L+W) − door width.
+Junction (wall to ceiling) = 2(L+W). The result carries the assumptions as text.
+
+Example H: 10 × 10 × 3 m room, pw = 1.15 m, door 1.2 × 2.1 m. Walls 35, ceiling 9, floor 9.
+U-profile 38.8 m. Junction 40 m. Door area 2.52 m².
+
+## 2.9 Negative rooms (T_room < 0 °C)
+
+Notes for the engineer, not computed values: check door-frame and edge heaters; check floor insulation or
+heating against frost heave; check that T_fp is below T_room; check that defrost load is in the load.
 
 ---
 

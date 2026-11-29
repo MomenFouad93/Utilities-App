@@ -16,6 +16,8 @@ const DEFAULT_FILES = [
   'js/calc/loads.js',
   'js/calc/electrical.js',
   'js/calc/bms.js',
+  'js/calc/refrig.js',
+  'js/calc/takeoff.js',
   'js/pdf/pdfwriter.js',
   'js/cad/symbols.js',
 ];

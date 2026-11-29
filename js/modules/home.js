@@ -33,6 +33,7 @@
     { id: 'hvac', ar: 'أحمال التكييف', en: 'HVAC loads', d: { ar: 'حمل الكتلة للتكييف، وهواء الإمداد، وحساب تغيّرات الهواء في الغرف النظيفة.', en: 'Block load, supply air volume, cleanroom air changes and recovery time.' } },
     { id: 'electrical', ar: 'الأحمال الكهربائية والمحول', en: 'Electrical loads and transformer', d: { ar: 'جدول الأحمال، حجم المحول، تيار الحمل، هبوط الجهد، وتصحيح معامل القدرة.', en: 'Load schedule, transformer rating, current, voltage drop, power factor correction.' } },
     { id: 'bms', ar: 'محاكاة BMS', en: 'BMS simulation', d: { ar: 'محاكاة غرفة بتحكم PI في الحرارة والرطوبة لاختبار الإعدادات قبل التشغيل.', en: 'Room simulation with PI control of temperature and humidity to test settings before commissioning.' } },
+    { id: 'refrig', ar: 'التبريد: الضاغط والمبخر والتدقيق', en: 'Refrigeration: compressor, coils, audit', d: { ar: 'حجم مسوح الضاغط واختياره من كتالوج تستورده، المبخر والمكثف والهواء، وتدقيق التسخين والتبريد الزائد.', en: 'Swept volume and compressor selection from an imported catalog, evaporator and condenser sizing, superheat and subcooling audit.' } },
     { id: 'qualification', ar: 'الكواليفيكيشن', en: 'Qualification', d: { ar: 'قوالب بروتوكولات IQ/OQ/PQ مع قيم التصميم من الأقسام السابقة.', en: 'IQ/OQ/PQ protocol templates filled with design values from the calc sections.' } }
   ];
 
