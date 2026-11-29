@@ -553,6 +553,88 @@
     preview: function (c, ctx, q) { return this.shifted(ctx, q); }
   };
 
+  /* ---------- utilities: service line (pipe or cable run) ---------- */
+  // Points like a polyline; Enter places the run on the current layer with a tag (layer name + size, e.g. "CHWS DN100")
+  // at the middle of the longest segment and a flow arrow on each segment longer than 3 x the arrow. All parts are grouped.
+  T.pipe = {
+    aliases: ['PIPE', 'PP', 'SERVICE'], readout: true,
+    prompt: function (c, ctx) { return [c.pts.length ? 'cad.p.pipeNext' : 'cad.p.pipe1', { tag: tagOf(ctx) }]; },
+    point: function (c, ctx, p) { var l = c.pts[c.pts.length - 1]; if (!l || l.x !== p.x || l.y !== p.y) c.pts.push(pt(p)); },
+    rawText: function (c) { return false; },
+    enter: function (c, ctx) {
+      if (c.pts.length < 2) return false;
+      var lay = ctx.layer(), n = ctx.n(), pts = c.pts.map(function (q) { return [q.x, q.y]; });
+      var doc = ctx.doc(), used = {}, k = 1;
+      doc.entities.forEach(function (e) { if (e.group) used[e.group] = true; });
+      while (used['G' + k]) k++;
+      var g = 'G' + k, adds = [{ type: 'pline', layer: lay, pts: pts, closed: false, group: g }];
+      var best = 0, bi = 0;
+      for (var i = 0; i + 1 < pts.length; i++) {
+        var a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > best) { best = L; bi = i; }
+        var al = 2.2 * n, aw = 0.9 * n;
+        if (ctx.set.pipeArrows && L > 3 * al) {
+          var ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L, mx = a[0] + ux * L * 0.3, my = a[1] + uy * L * 0.3;
+          adds.push({ type: 'hatch', layer: lay, pattern: 'SOLID', group: g,
+            pts: [[mx + ux * al / 2, my + uy * al / 2], [mx - ux * al / 2 - uy * aw, my - uy * al / 2 + ux * aw], [mx - ux * al / 2 + uy * aw, my - uy * al / 2 - ux * aw]] });
+        }
+      }
+      var A = pts[bi], B = pts[bi + 1], horiz = Math.abs(B[0] - A[0]) >= Math.abs(B[1] - A[1]);
+      var tx = (A[0] + B[0]) / 2 + (horiz ? 0 : 1.2 * n), ty = (A[1] + B[1]) / 2 - (horiz ? 1.2 * n : 0);
+      adds.push({ type: 'text', layer: lay, x: tx, y: ty, text: tagOf(ctx), h: 2.5, group: g });
+      ctx.addGrouped(adds);
+      ctx.restart();
+      return true;
+    },
+    preview: function (c, ctx, q) {
+      if (!c.pts.length) return [];
+      return [{ type: 'pline', layer: ctx.layer(), pts: c.pts.concat([q]).map(function (z) { return [z.x, z.y]; }), closed: false }];
+    }
+  };
+  function tagOf(ctx) {
+    var d = ctx.doc(), L = d.layers[ctx.layer()];
+    var nm = UA.cad.layerLabel ? UA.cad.layerLabel(ctx.layer(), L) : (L && L.name) || ctx.layer();
+    return (nm + ' ' + (ctx.set.pipeSize || '')).trim();
+  }
+
+  /* ---------- image underlay: calibrate (two points + real distance) and move ---------- */
+  T.ucal = {
+    aliases: ['UCAL', 'IMAGESCALE'],
+    start: function (c, ctx) { if (!ctx.underlay()) { c.step = 'none'; } },
+    prompt: function (c) { return [c.step === 'none' ? 'cad.err.noUnderlay' : c.step === 'dist' ? 'cad.p.ucalD' : (c.pts.length ? 'cad.p.ucal2' : 'cad.p.ucal1')]; },
+    point: function (c, ctx, p) {
+      if (c.step === 'none') return;
+      if (c.pts.length < 2) c.pts.push(pt(p.raw || p));
+      if (c.pts.length === 2) c.step = 'dist';
+    },
+    value: function (c, ctx, v) {
+      if (c.step !== 'dist') return false;
+      var a = c.pts[0], b = c.pts[1], d0 = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!(v > 0) || !(d0 > 0)) { ctx.err('cad.err.radius'); return true; }
+      var u = Object.assign({}, ctx.underlay()), k = v / d0;
+      u.x = a.x + (u.x - a.x) * k; u.y = a.y + (u.y - a.y) * k; u.w *= k; u.h *= k;
+      ctx.setUnderlay(u);
+      ctx.log(UA.t('cad.msg.ucal', { k: UA.fmt(k, 4) }));
+      ctx.done();
+      return true;
+    },
+    preview: function (c, ctx, q) { return c.pts.length === 1 && c.step !== 'dist' ? [{ type: 'line', layer: 'dimensions', x1: c.pts[0].x, y1: c.pts[0].y, x2: q.x, y2: q.y }] : []; },
+    readout: true
+  };
+  T.umove = {
+    aliases: ['UMOVE'],
+    start: function (c, ctx) { if (!ctx.underlay()) c.step = 'none'; },
+    prompt: function (c) { return [c.step === 'none' ? 'cad.err.noUnderlay' : (c.base ? 'cad.p.dest' : 'cad.p.base')]; },
+    point: function (c, ctx, p) {
+      if (c.step === 'none') return;
+      if (!c.base) { c.base = pt(p); return; }
+      var u = Object.assign({}, ctx.underlay());
+      u.x += p.x - c.base.x; u.y += p.y - c.base.y;
+      ctx.setUnderlay(u); ctx.done();
+    },
+    readout: true
+  };
+
   // every alias -> command name (merged into the typed-command table by cad.js)
   var ALIASES = {};
   Object.keys(T).forEach(function (name) { (T[name].aliases || []).forEach(function (a) { ALIASES[a] = name; }); });

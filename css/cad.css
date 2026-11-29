@@ -229,3 +229,10 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   .cad-layer-row { grid-template-columns: 20px 26px minmax(80px, 1fr) auto auto; }
 }
 @media print { .cad-ribbon, .cad-statusbar, .cad-cmd, .cad-side { display: none !important; } }
+.cad-pipe-opts { display: inline-flex; gap: 6px; align-items: center; }
+.cad-under-op { width: auto; min-height: 28px; padding: 1px 4px; font-size: 12px; }
+.cad-pipe-size { width: 110px; min-height: 28px; padding: 2px 6px; }
+/* on the drawing page the app bars scroll away instead of covering the top of the canvas */
+@media (min-width: 960px) {
+  body:has(.cad-ws) .topbar, body:has(.cad-ws) .nav { position: static; }
+}

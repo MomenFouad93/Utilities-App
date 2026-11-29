@@ -104,3 +104,39 @@ test('Arabic text and layer names are written as \\U+ escapes (pure ASCII file) 
   assert.equal(back.entities[0].text, 'غرفة الكمبروسر 1');
   assert.ok(Object.values(back.layers).some(l => l.name === 'مياه_مبردة'));
 });
+
+test('import: DIMENSION picture block, HATCH (polyline and edge paths), SPLINE by control points and by fit points', () => {
+  const L = (...a) => a.join('\n');
+  const dxf = L('0', 'SECTION', '2', 'BLOCKS',
+    '0', 'BLOCK', '8', '0', '2', '*D1', '70', '1', '10', '0', '20', '0',
+    '0', 'LINE', '8', '0', '10', '0', '20', '10', '11', '100', '21', '10',
+    '0', 'TEXT', '8', '0', '10', '50', '20', '12', '40', '2.5', '1', '100',
+    '0', 'ENDBLK', '8', '0',
+    '0', 'ENDSEC',
+    '0', 'SECTION', '2', 'ENTITIES',
+    '0', 'DIMENSION', '8', 'DIM', '2', '*D1', '10', '0', '20', '10', '70', '0',
+    '0', 'HATCH', '8', 'H', '10', '0', '20', '0', '2', 'SOLID', '70', '1', '71', '0', '91', '1',
+      '92', '2', '72', '0', '73', '1', '93', '4', '10', '0', '20', '0', '10', '100', '20', '0', '10', '100', '20', '50', '10', '0', '20', '50', '97', '0', '75', '0', '76', '1', '98', '0',
+    '0', 'HATCH', '8', 'H', '10', '0', '20', '0', '2', 'ANSI31', '70', '0', '71', '0', '91', '1',
+      '92', '1', '93', '3', '72', '1', '10', '0', '20', '0', '11', '100', '21', '0', '72', '1', '10', '100', '20', '0', '11', '0', '21', '100', '72', '1', '10', '0', '20', '100', '11', '0', '21', '0', '97', '0', '75', '0', '76', '1', '52', '0', '41', '1', '98', '0',
+    '0', 'SPLINE', '8', 'S', '70', '8', '71', '3', '72', '8', '73', '4', '74', '0',
+      '40', '0', '40', '0', '40', '0', '40', '0', '40', '1', '40', '1', '40', '1', '40', '1',
+      '10', '0', '20', '0', '10', '0', '20', '100', '10', '100', '20', '100', '10', '100', '20', '0',
+    '0', 'SPLINE', '8', 'S', '70', '8', '71', '3', '74', '3', '11', '0', '21', '0', '11', '50', '21', '40', '11', '100', '21', '0',
+    '0', 'ENDSEC', '0', 'EOF');
+  const imp = X.importDxf(dxf, { scale: 50 });
+  assert.equal(JSON.stringify(imp.report.unknown), '{}');
+  const dimParts = imp.entities.filter(e => e.layer === 'DIM');
+  assert.ok(dimParts.some(e => e.type === 'line') && dimParts.some(e => e.type === 'text' && e.text === '100'), JSON.stringify(dimParts));
+  const hs = imp.entities.filter(e => e.type === 'hatch');
+  assert.equal(hs.length, 2);
+  assert.equal(hs[0].pattern, 'SOLID'); assert.equal(hs[0].pts.length, 4);
+  assert.equal(hs[1].pattern, 'ANSI31'); assert.equal(hs[1].pts.length, 3);
+  const bs = imp.entities.find(e => e.type === 'pline' && e.layer === 'S');
+  // a clamped cubic B-spline starts and ends at its end control points and its middle is at (50, 75) (Bezier)
+  close(bs.pts[0][0], 0); close(bs.pts[0][1], 0); close(bs.pts[bs.pts.length - 1][0], 100, 1e-3);
+  const mid = bs.pts[Math.floor(bs.pts.length / 2)];
+  close(mid[0], 50, 0.5); close(mid[1], -75, 0.5);
+  const fs = imp.entities.find(e => e.type === 'spline');
+  assert.equal(fs.pts.length, 3); close(fs.pts[1][1], -40);
+});

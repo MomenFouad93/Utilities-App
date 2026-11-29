@@ -214,7 +214,7 @@
     var n = Math.max(1, Number(opts.scale) || 50);
     var P = pairs(text);
     var report = { counts: {}, unknown: {}, units: 'mm', factor: 1, skipped: 0 };
-    var layers = {}, blocks = {}, entities = [];
+    var layers = {}, blocks = {}, entities = [], anon = {};
     var insUnits = 4;
     for (var h = 0; h + 1 < P.length; h++) if (P[h].c === 9 && P[h].v === '$INSUNITS' && P[h + 1].c === 70) insUnits = parseInt(P[h + 1].v, 10);
     var factor = { 1: 25.4, 2: 304.8, 4: 1, 5: 10, 6: 1000 }[insUnits] || 1;
@@ -234,9 +234,10 @@
       var list = [];
       while (i < P.length && !(P[i].c === 0 && stops.indexOf(P[i].v) >= 0)) {
         if (P[i].c !== 0) { i++; continue; }
-        var type = P[i].v, j = i + 1, d = { type: type, vx: [], bulge: [], flags: 0 };
+        var type = P[i].v, j = i + 1, d = { type: type, vx: [], bulge: [], flags: 0, raw: [] };
         while (j < P.length && P[j].c !== 0) {
           var c = P[j].c, v = P[j].v;
+          if (type === 'HATCH' || type === 'SPLINE') d.raw.push(P[j]);
           if (c === 10) { d.x = Number(v); if (type === 'LWPOLYLINE') { d.vx.push([Number(v), 0]); d.bulge.push(0); } }
           else if (c === 20) { d.y = Number(v); if (type === 'LWPOLYLINE' && d.vx.length) d.vx[d.vx.length - 1][1] = Number(v); }
           else if (c === 42 && type === 'LWPOLYLINE' && d.bulge.length) d.bulge[d.bulge.length - 1] = Number(v);
@@ -272,6 +273,86 @@
         i = j;
       }
       return [list, i];
+    }
+
+    function flat(list) { var out = []; list.forEach(function (x) { if (Array.isArray(x)) out = out.concat(x); else if (x) out.push(x); }); return out; }
+
+    // HATCH: the first boundary path (outer) becomes a hatch; polyline paths with bulges, line and arc edges are read
+    function hatchOf(d, base, X, Y) {
+      var R = d.raw, i = 0, pts = [], pattern = 'ANSI31', solid = false, ang = 0, sc = 1;
+      for (var k = 0; k < R.length; k++) {
+        if (R[k].c === 2) pattern = String(R[k].v).toUpperCase();
+        else if (R[k].c === 70) solid = Number(R[k].v) === 1;
+        else if (R[k].c === 52) ang = Number(R[k].v);
+        else if (R[k].c === 41) sc = Number(R[k].v);
+      }
+      while (i < R.length && R[i].c !== 92) i++;          // first path
+      if (i >= R.length) { report.skipped++; return null; }
+      var flag = Number(R[i].v); i++;
+      var num = function (c) { while (i < R.length && R[i].c !== c) i++; return i < R.length ? Number(R[i++].v) : NaN; };
+      if (flag & 2) {
+        var hasB = num(72), nv = num(73) >= 0 ? num(93) : 0, vx = [];
+        for (var a = 0; a < nv; a++) {
+          var x = num(10), y = num(20), b2 = 0;
+          if (hasB && i < R.length && R[i].c === 42) b2 = Number(R[i++].v);
+          vx.push({ p: [x, y], b: b2 });
+        }
+        vx.forEach(function (v, m) {
+          pts.push(v.p);
+          bulgePoints(v.p, vx[(m + 1) % vx.length].p, v.b).slice(0, -1).forEach(function (q) { pts.push(q); });
+        });
+      } else {
+        var ne = num(93);
+        for (var e2 = 0; e2 < ne && i < R.length; e2++) {
+          var et = num(72);
+          if (et === 1) { pts.push([num(10), num(20)]); num(11); num(21); }
+          else if (et === 2) {
+            var cx = num(10), cy = num(20), r = num(40), a1 = num(50), a2 = num(51), ccw = num(73);
+            var sw = ((a2 - a1) % 360 + 360) % 360 || 360, steps = Math.max(2, Math.ceil(sw / 10));
+            for (var t = 0; t < steps; t++) {
+              var aa = (ccw ? a1 + sw * t / steps : -(a1 + sw * t / steps)) * Math.PI / 180;
+              pts.push([cx + r * Math.cos(aa), cy + r * Math.sin(aa)]);
+            }
+          } else { report.unknown['HATCH edge'] = (report.unknown['HATCH edge'] || 0) + 1; return null; }
+        }
+      }
+      if (pts.length < 3 || pts.some(function (q) { return !isFinite(q[0]) || !isFinite(q[1]); })) { report.skipped++; return null; }
+      count('HATCH');
+      var pat = solid || pattern === 'SOLID' ? 'SOLID' : (pattern === 'ANSI37' ? 'ANSI37' : pattern === 'DOTS' ? 'DOTS' : 'ANSI31');
+      return Object.assign(base, { type: 'hatch', pattern: pat, scale: sc > 0 ? sc : 1, angle: ang, pts: pts.map(function (q) { return [X(q[0]), Y(q[1])]; }) });
+    }
+    // SPLINE: fit points become a curve through them; otherwise the B-spline is evaluated from its control points
+    function splineOf(d, base, X, Y) {
+      var R = d.raw, deg = 3, knots = [], ctrl = [], fit = [], wts = [];
+      R.forEach(function (q, k) {
+        if (q.c === 71) deg = Number(q.v);
+        else if (q.c === 40) knots.push(Number(q.v));
+        else if (q.c === 41) wts.push(Number(q.v));
+        else if (q.c === 10) ctrl.push([Number(q.v), 0]); else if (q.c === 20 && ctrl.length) ctrl[ctrl.length - 1][1] = Number(q.v);
+        else if (q.c === 11) fit.push([Number(q.v), 0]); else if (q.c === 21 && fit.length) fit[fit.length - 1][1] = Number(q.v);
+        void k;
+      });
+      var closed = !!(d.flags & 1), out;
+      if (fit.length >= 2) { count('SPLINE'); return Object.assign(base, { type: 'spline', pts: fit.map(function (q) { return [X(q[0]), Y(q[1])]; }), closed: closed }); }
+      if (ctrl.length < 2) { report.skipped++; return null; }
+      if (knots.length !== ctrl.length + deg + 1) { out = ctrl; }
+      else {
+        out = [];
+        var lo = knots[deg], hi = knots[knots.length - deg - 1], N = Math.max(16, ctrl.length * 8);
+        for (var s2 = 0; s2 <= N; s2++) {
+          var u = lo + (hi - lo) * s2 / N; if (s2 === N) u = hi - 1e-9 * (hi - lo);
+          var kk = deg; while (kk < knots.length - deg - 2 && u >= knots[kk + 1]) kk++;
+          var dP = [];
+          for (var m = 0; m <= deg; m++) { var w = wts.length === ctrl.length ? wts[kk - deg + m] : 1, c0 = ctrl[kk - deg + m]; dP.push([c0[0] * w, c0[1] * w, w]); }
+          for (var rr = 1; rr <= deg; rr++) for (var jj = deg; jj >= rr; jj--) {
+            var den = knots[kk + 1 + jj - rr] - knots[kk - deg + jj], al = den ? (u - knots[kk - deg + jj]) / den : 0;
+            dP[jj] = [0, 1, 2].map(function (z) { return (1 - al) * dP[jj - 1][z] + al * dP[jj][z]; });
+          }
+          out.push([dP[deg][0] / dP[deg][2], dP[deg][1] / dP[deg][2]]);
+        }
+      }
+      count('SPLINE');
+      return Object.assign(base, { type: 'pline', pts: out.map(function (q) { return [X(q[0]), Y(q[1])]; }), closed: closed });
     }
 
     function convert(d) {
@@ -350,6 +431,17 @@
         if (sy < 0) ins.flip = true;
         return ins;
       }
+      if (t === 'DIMENSION' && d.name && anon[d.name]) {
+        // AutoCAD stores the dimension picture as an anonymous block (*Dn) in world coordinates: bring in its lines and text
+        count(t);
+        var parts = [];
+        anon[d.name].forEach(function (x) { var r = convert(x); if (Array.isArray(r)) parts = parts.concat(r); else if (r) parts.push(r); });
+        parts.forEach(function (q) { q.layer = q.layer === layerId('0') ? lay : q.layer; });
+        return parts;
+      }
+      if (t === 'HATCH') return hatchOf(d, base, X, Y);
+      if (t === 'SPLINE') return splineOf(d, base, X, Y);
+      if ((t === 'TEXT' || t === 'MTEXT') && d.a50) report.rotatedText = (report.rotatedText || 0) + 1;
       report.unknown[t] = (report.unknown[t] || 0) + 1;
       return null;
     }
@@ -385,6 +477,7 @@
               }
               var r = readEntities(k, ['ENDBLK', 'ENDSEC']);
               if (bn && bn.charAt(0) !== '*') blocks[bn] = { base: [bx * factor, -by * factor], raw: r[0] };
+              else if (bn && /^\*D/i.test(bn)) anon[bn] = r[0];   // dimension pictures, drawn in place
               i = r[1] + 1;
             } else i++;
           }
@@ -402,10 +495,10 @@
     var names = Object.keys(blocks);
     names.forEach(function (bn2) { blocks[bn2].entities = []; });
     names.forEach(function (bn2) {
-      blocks[bn2].entities = blocks[bn2].raw.map(convert).filter(Boolean);
+      blocks[bn2].entities = flat(blocks[bn2].raw.map(convert));
       delete blocks[bn2].raw;
     });
-    var ents = entities.map(convert).filter(Boolean);
+    var ents = flat(entities.map(convert));
     return { layers: layers, blocks: blocks, entities: ents, report: report };
   }
 

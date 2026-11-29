@@ -61,10 +61,22 @@
     var patPath = node('path', { d: 'M 100 0 L 0 0 0 100', fill: 'none', stroke: '#d9dde3', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
     pat.appendChild(patPath); defs.appendChild(pat);
     var gridRect = node('rect', { fill: '#ffffff' });
-    var gGrid = node('g', { class: 'cad-g-grid' }), gEnt = node('g', { class: 'cad-g-ent' });
+    var gGrid = node('g', { class: 'cad-g-grid' }), gUnder = node('g', { class: 'cad-g-under', 'pointer-events': 'none' }), gEnt = node('g', { class: 'cad-g-ent' });
     var gSel = node('g', { class: 'cad-g-sel' }), gOv = node('g', { class: 'cad-g-ov', 'pointer-events': 'none' });
     gGrid.appendChild(gridRect);
-    [defs, gGrid, gEnt, gSel, gOv].forEach(function (g) { svg.appendChild(g); });
+    [defs, gGrid, gUnder, gEnt, gSel, gOv].forEach(function (g) { svg.appendChild(g); });
+    // traced image under the drawing (not part of the drawing file's objects, not printed)
+    var underKey = '';
+    function setUnderlay(u) {
+      var k = u ? [u.src.length, u.src.slice(-40), u.x, u.y, u.w, u.h, u.opacity].join('|') : '';
+      if (k === underKey) return;
+      underKey = k;
+      while (gUnder.firstChild) gUnder.removeChild(gUnder.firstChild);
+      if (!u) return;
+      var im = node('image', { x: u.x, y: u.y, width: u.w, height: u.h, opacity: u.opacity, preserveAspectRatio: 'none' });
+      im.setAttribute('href', u.src);
+      gUnder.appendChild(im);
+    }
 
     var cache = {};        // id -> {key, g}
     var order = [];        // ids in DOM order
@@ -144,7 +156,7 @@
 
     function reset() { cache = {}; order = []; clear(gEnt); }
 
-    return { setView: setView, drawDoc: drawDoc, ghost: ghost, reset: reset, gSel: gSel, gOv: gOv, clear: clear,
+    return { setView: setView, drawDoc: drawDoc, setUnderlay: setUnderlay, ghost: ghost, reset: reset, gSel: gSel, gOv: gOv, clear: clear,
       node: node, entityNode: function (id) { var c = cache[String(id)]; return c ? c.g : null; } };
   }
 

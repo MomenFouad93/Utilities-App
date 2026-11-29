@@ -157,3 +157,26 @@ test('equipment list counts symbols inside blocks; room schedule finds named roo
   assert.equal(rooms[0].name, 'Compressor room');
   close(rooms[0].area, 12);
 });
+
+test('object snap: perpendicular and tangent from the base point, nearest on a line', () => {
+  let d = M.createDoc();
+  d = M.addEntity(d, { type: 'line', layer: 'draft', x1: 0, y1: 0, x2: 4000, y2: 0 }).doc;
+  d = M.addEntity(d, { type: 'circle', layer: 'draft', cx: 10000, cy: 0, r: 1000 }).doc;
+  const perp = D.findSnap(d, { x: 1510, y: 20 }, 60, undefined, { x: 1500, y: -3000 });
+  assert.equal(perp.kind, 'perp'); close(perp.x, 1500); close(perp.y, 0);
+  const near = D.findSnap(d, { x: 2710, y: 20 }, 60);
+  assert.equal(near.kind, 'near'); close(near.x, 2710);
+  // tangent from (10000 - 2000, 0): tangent points at angle +-60 degrees from the centre-to-base direction
+  const tan = D.findSnap(d, { x: 9500, y: -866 }, 80, undefined, { x: 8000, y: 0 });
+  assert.equal(tan.kind, 'tan'); close(tan.x, 9500, 1); close(tan.y, -866.03, 1);
+});
+
+test('service run lengths per layer', () => {
+  let d = UA.cad.report.serviceLayers(M.createDoc()).doc;
+  const id = Object.keys(d.layers).find(k => d.layers[k].name === 'CHWS');
+  d = M.addEntity(d, { type: 'pline', layer: id, pts: [[0, 0], [3000, 0], [3000, 4000]], closed: false }).doc;
+  d = M.addEntity(d, { type: 'line', layer: id, x1: 0, y1: 0, x2: 1000, y2: 0 }).doc;
+  d = M.addEntity(d, { type: 'line', layer: 'walls', x1: 0, y1: 0, x2: 9000, y2: 0 }).doc;
+  const r = UA.cad.report.runLengths(d);
+  assert.equal(r.length, 1); assert.equal(r[0].layer, 'CHWS'); close(r[0].length, 8);
+});

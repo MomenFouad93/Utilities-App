@@ -4,6 +4,7 @@
  * rooms(doc)          room / area schedule: closed rectangles and polylines on the walls layer, on a ROOM/AREA layer or
  *                     holding a text; named by the
  *                     first text inside them; area m2 and perimeter m
+ * runLengths(doc)  length of lines, polylines and arcs per non built-in layer (service runs), m
  * toCsv(rows)         CSV text with a UTF-8 byte-order mark so Excel opens Arabic correctly
  */
 (function () {
@@ -62,6 +63,23 @@
     });
     return order.map(function (k) { return rows[k]; });
   }
+  // Total length of lines, polylines and arcs per layer (m), for the layers that are not built in (service runs)
+  function runLengths(doc) {
+    var tot = {};
+    doc.entities.forEach(function (e) {
+      if (M().LAYERS.indexOf(e.layer) >= 0) return;
+      var L = 0;
+      if (e.type === 'line') L = Math.hypot(e.x2 - e.x1, e.y2 - e.y1);
+      else if (e.type === 'pline' || e.type === 'arc') {
+        var pts = M().pathOf(e).pts;
+        for (var i = 0; i + 1 < pts.length; i++) L += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+        if (e.type === 'pline' && e.closed && pts.length > 2) L += Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]);
+      }
+      if (L > 0) tot[e.layer] = (tot[e.layer] || 0) + L;
+    });
+    return Object.keys(tot).map(function (id) { return { layer: layerName(doc, id), length: tot[id] / 1000 }; })
+      .sort(function (a, b) { return a.layer.localeCompare(b.layer); });
+  }
   function layerName(doc, id) { var L = doc.layers[id]; return L ? String(L.name || id) : id; }
 
   function polyArea(pts) {
@@ -103,5 +121,5 @@
   }
   function toCsv(rows) { return '﻿' + rows.map(function (r) { return r.map(cell).join(','); }).join('\r\n') + '\r\n'; }
 
-  UA.cad.report = { SERVICE_LAYERS: SERVICE_LAYERS, serviceLayers: serviceLayers, bom: bom, rooms: rooms, toCsv: toCsv };
+  UA.cad.report = { SERVICE_LAYERS: SERVICE_LAYERS, serviceLayers: serviceLayers, bom: bom, runLengths: runLengths, rooms: rooms, toCsv: toCsv };
 })();

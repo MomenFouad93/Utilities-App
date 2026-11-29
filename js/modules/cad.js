@@ -34,9 +34,9 @@
   [['ellipse', 'EL'], ['mtext', 'MT'], ['leader', 'LE'], ['dimlin', 'DLI'], ['dimang', 'DAN'], ['dimrad', 'DRA'], ['dimdia', 'DDI'],
     ['hatch', 'H'], ['area', 'AA'], ['list', 'LI'], ['id', 'ID'], ['stretch', 'S'], ['extend', 'EX'], ['fillet', 'F'], ['chamfer', 'CHA'],
     ['break', 'BR'], ['join', 'J'], ['array', 'AR'], ['matchprop', 'MA'], ['block', 'B'], ['insert', 'I'], ['group', 'G'],
-    ['ungroup', 'UG'], ['fit', 'Z'], ['zoomw', 'ZW']].forEach(function (t) { TOOL_INFO[t[0]] = ['cad.tool.' + t[0], t[1]]; });
+    ['ungroup', 'UG'], ['fit', 'Z'], ['zoomw', 'ZW'], ['pipe', 'PIPE'], ['ucal', 'UCAL'], ['umove', 'UMOVE']].forEach(function (t) { TOOL_INFO[t[0]] = ['cad.tool.' + t[0], t[1]]; });
   TOOL_INFO.dim = ['cad.tool.dimAligned', 'DIM'];
-  var SAVED_SET = ['layer', 'sides', 'offset', 'filletR', 'chamD', 'chamD2', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
+  var SAVED_SET = ['pipeSize', 'pipeArrows', 'layer', 'sides', 'offset', 'filletR', 'chamD', 'chamD2', 'polarInc', 'textH', 'hatchPat', 'hatchScale', 'hatchAng',
     'arRows', 'arCols', 'arDx', 'arDy', 'arN', 'arAng', 'insScale', 'insRot', 'lastBlock'];
   var HATCH_PATS = ['SOLID', 'ANSI31', 'ANSI37', 'DOTS'];
   // Commands driven by points: the step machine in mountCad handles them.
@@ -108,7 +108,7 @@
     'cad.prop.radius': 'نصف القطر', 'cad.prop.diameter': 'القطر', 'cad.prop.circumference': 'المحيط', 'cad.prop.sweep': 'زاوية القوس',
     'cad.prop.vertices': 'عدد النقاط',
     'cad.snap.end': 'طرف', 'cad.snap.mid': 'منتصف', 'cad.snap.center': 'مركز', 'cad.snap.quad': 'ربع دائرة',
-    'cad.snap.int': 'تقاطع', 'cad.snap.ins': 'نقطة إدراج'
+    'cad.snap.int': 'تقاطع', 'cad.snap.ins': 'نقطة إدراج', 'cad.snap.perp': 'عمودي', 'cad.snap.tan': 'مماس', 'cad.snap.near': 'أقرب نقطة'
   });
   UA.addStrings('en', {
     'cad.grp.draw': 'Draw', 'cad.grp.modify': 'Modify', 'cad.grp.aids': 'Drafting aids',
@@ -168,7 +168,7 @@
     'cad.prop.radius': 'Radius', 'cad.prop.diameter': 'Diameter', 'cad.prop.circumference': 'Circumference', 'cad.prop.sweep': 'Included angle',
     'cad.prop.vertices': 'Vertices',
     'cad.snap.end': 'Endpoint', 'cad.snap.mid': 'Midpoint', 'cad.snap.center': 'Centre', 'cad.snap.quad': 'Quadrant',
-    'cad.snap.int': 'Intersection', 'cad.snap.ins': 'Insertion'
+    'cad.snap.int': 'Intersection', 'cad.snap.ins': 'Insertion', 'cad.snap.perp': 'Perpendicular', 'cad.snap.tan': 'Tangent', 'cad.snap.near': 'Nearest'
   });
 
   /* ---------- strings ---------- */
@@ -434,7 +434,13 @@
     'cad.tool.stretch': 'مط', 'cad.tool.extend': 'مد', 'cad.tool.fillet': 'تدوير ركن', 'cad.tool.chamfer': 'شطف ركن', 'cad.tool.break': 'كسر',
     'cad.tool.join': 'دمج', 'cad.tool.array': 'مصفوفة', 'cad.tool.matchprop': 'نسخ الخصائص', 'cad.tool.block': 'إنشاء بلوك',
     'cad.tool.insert': 'إدراج بلوك', 'cad.tool.group': 'تجميع', 'cad.tool.ungroup': 'فك التجميع', 'cad.tool.fit': 'ملاءمة الرسم',
-    'cad.tool.zoomw': 'تكبير نافذة', 'cad.tool.paste': 'لصق',
+    'cad.tool.zoomw': 'تكبير نافذة', 'cad.grp.under': 'صورة للتتبع', 'cad.under.add': 'إدراج صورة', 'cad.tool.ucal': 'معايرة المقياس', 'cad.tool.umove': 'نقل الصورة',
+    'cad.under.opacity': 'شفافية الصورة', 'cad.under.remove': 'إزالة الصورة', 'cad.under.bad': 'الملف ليس صورة (PNG أو JPG).',
+    'cad.under.done': 'تم إدراج الصورة تحت الرسم. استخدم «معايرة المقياس»: اضغط نقطتين على بعد معروف في الصورة واكتب طوله الحقيقي.',
+    'cad.under.noKeep': 'الصورة كبيرة على الحفظ التلقائي؛ ستظهر حتى تغلق الصفحة. احفظ المشروع (JSON) للاحتفاظ بها.',
+    'cad.err.noUnderlay': 'لا توجد صورة. استخدم «إدراج صورة» أولاً.', 'cad.p.ucal1': 'معايرة: اضغط أول نقطة لبعد معروف على الصورة.',
+    'cad.p.ucal2': 'اضغط النقطة الثانية.', 'cad.p.ucalD': 'اكتب الطول الحقيقي بين النقطتين (مم) ثم Enter:', 'cad.msg.ucal': 'تم ضبط مقياس الصورة (× {k})', 'cad.tool.pipe': 'خط خدمة (مواسير/كابلات)', 'cad.set.pipeSize': 'المقاس في الوسم (DN100 مثلاً)', 'cad.set.pipeArrows': 'أسهم الاتجاه',
+    'cad.p.pipe1': 'خط خدمة على الطبقة الحالية، الوسم «{tag}». أول نقطة:', 'cad.p.pipeNext': 'النقطة التالية، Enter للإنهاء (الوسم «{tag}»).', 'cad.tool.paste': 'لصق',
     'cad.type.ellipse': 'قطع ناقص', 'cad.type.hatch': 'تهشير', 'cad.type.insert': 'بلوك', 'cad.type.dimlin': 'بعد خطي',
     'cad.type.dimang': 'بعد زاوي', 'cad.type.dimrad': 'بعد نصف قطر / قطر', 'cad.type.leader': 'سهم توضيح',
     'cad.palette.piping': 'محابس وأجهزة قياس',
@@ -493,10 +499,10 @@
     'cad.dxf.empty': 'لم يُعثر على عناصر يمكن قراءتها في الملف.', 'cad.dxf.done': 'تم إدراج {n} عنصر من DXF (الوحدة: {u})',
     'cad.dxf.skipped': 'عناصر لم تُقرأ: {list}', 'cad.dxf.renamed': 'تمت إعادة تسمية {n} بلوك لتكرار الاسم.', 'cad.dxf.rejected': '{n} عنصر رُفض لعدم صلاحيته.',
     'cad.util.layers': 'طبقات الخدمات', 'cad.util.layersDone': 'تمت إضافة {n} طبقة (CHWS, CHWR, HWS, CA, PW, WFI, ...)',
-    'cad.util.layersNone': 'طبقات الخدمات موجودة بالفعل.', 'cad.util.bom': 'قائمة المعدات (CSV)', 'cad.util.bomNone': 'لا توجد معدات أو بلوكات في الرسم.',
+    'cad.util.layersNone': 'طبقات الخدمات موجودة بالفعل.', 'cad.util.bom': 'قائمة المعدات والأطوال (CSV)', 'cad.util.bomNone': 'لا توجد معدات أو بلوكات في الرسم.',
     'cad.util.rooms': 'جدول الغرف والمساحات (CSV)', 'cad.util.roomsNone': 'لا توجد غرف (مستطيلات أو أشكال مغلقة على طبقة الجدران).',
     'cad.csv.item': 'البند', 'cad.csv.code': 'الكود', 'cad.csv.cat': 'الفئة', 'cad.csv.size': 'المقاس (مم)', 'cad.csv.layer': 'الطبقة', 'cad.csv.qty': 'العدد',
-    'cad.csv.room': 'الغرفة', 'cad.csv.area': 'المساحة (م²)', 'cad.csv.perim': 'المحيط (م)', 'cad.csv.total': 'الإجمالي',
+    'cad.csv.runs': 'أطوال خطوط الخدمات', 'cad.csv.run': 'خط خدمة', 'cad.csv.lenM': 'الطول (م)', 'cad.csv.room': 'الغرفة', 'cad.csv.area': 'المساحة (م²)', 'cad.csv.perim': 'المحيط (م)', 'cad.csv.total': 'الإجمالي',
     'cad.cmd.keys': 'رسم: L خط، PL متعدد، REC مستطيل، C دائرة، A قوس، EL قطع ناقص، SPL منحنى، POL مضلع، SK حر، W جدار، T نص، MT نص متعدد، H تهشير. تعديل: M نقل، CO نسخ، RO تدوير، MI انعكاس، SC تكبير، S مط، O إزاحة، TR قص، EX مد، F تدوير ركن، CHA شطف، BR كسر، J دمج، AR مصفوفة، X تفكيك، MA نسخ خصائص، E حذف. بلوكات: B إنشاء، I إدراج، G تجميع، UG فك. أبعاد: DIM مائل، DLI أفقي/رأسي، DAN زاوي، DRA نصف قطر، DDI قطر، LE سهم. استعلام: DI مسافة، AA مساحة، LI خصائص، ID نقطة. عرض: Z ملاءمة، ZW نافذة. Ctrl+Z/Y تراجع/إعادة، Ctrl+C/V نسخ/لصق، Ctrl+A تحديد الكل. F3 التقاط، F8 Ortho، F9 شبكة، F10 زوايا. Enter أو مسافة أو كليك يمين = إنهاء، Esc = إلغاء، العجلة = تكبير، ضغط العجلة والسحب = تحريك.'
   });
   UA.addStrings('en', {
@@ -509,7 +515,13 @@
     'cad.tool.stretch': 'Stretch', 'cad.tool.extend': 'Extend', 'cad.tool.fillet': 'Fillet', 'cad.tool.chamfer': 'Chamfer', 'cad.tool.break': 'Break',
     'cad.tool.join': 'Join', 'cad.tool.array': 'Array', 'cad.tool.matchprop': 'Match prop.', 'cad.tool.block': 'Create block',
     'cad.tool.insert': 'Insert block', 'cad.tool.group': 'Group', 'cad.tool.ungroup': 'Ungroup', 'cad.tool.fit': 'Zoom extents',
-    'cad.tool.zoomw': 'Zoom window', 'cad.tool.paste': 'Paste',
+    'cad.tool.zoomw': 'Zoom window', 'cad.grp.under': 'Image to trace', 'cad.under.add': 'Insert image', 'cad.tool.ucal': 'Calibrate scale', 'cad.tool.umove': 'Move image',
+    'cad.under.opacity': 'Image opacity', 'cad.under.remove': 'Remove image', 'cad.under.bad': 'The file is not an image (PNG or JPG).',
+    'cad.under.done': 'Image placed under the drawing. Use Calibrate scale: click two points a known distance apart on the image and type the real length.',
+    'cad.under.noKeep': 'The image is too large for the autosave; it stays until you close the page. Save the project (JSON) to keep it.',
+    'cad.err.noUnderlay': 'No image yet. Use Insert image first.', 'cad.p.ucal1': 'Calibrate: click the first point of a known distance on the image.',
+    'cad.p.ucal2': 'Click the second point.', 'cad.p.ucalD': 'Type the real length between the two points (mm), then Enter:', 'cad.msg.ucal': 'Image scale set (x {k})', 'cad.tool.pipe': 'Service line (pipe/cable)', 'cad.set.pipeSize': 'Size in the tag (e.g. DN100)', 'cad.set.pipeArrows': 'Flow arrows',
+    'cad.p.pipe1': 'Service line on the current layer, tag "{tag}". First point:', 'cad.p.pipeNext': 'Next point, Enter to finish (tag "{tag}").', 'cad.tool.paste': 'Paste',
     'cad.type.ellipse': 'Ellipse', 'cad.type.hatch': 'Hatch', 'cad.type.insert': 'Block', 'cad.type.dimlin': 'Linear dimension',
     'cad.type.dimang': 'Angular dimension', 'cad.type.dimrad': 'Radius / diameter', 'cad.type.leader': 'Leader',
     'cad.palette.piping': 'Valves and instruments',
@@ -567,10 +579,10 @@
     'cad.dxf.empty': 'No readable objects found in the file.', 'cad.dxf.done': '{n} objects imported from DXF (units: {u})',
     'cad.dxf.skipped': 'Not imported: {list}', 'cad.dxf.renamed': '{n} block(s) renamed because the name was taken.', 'cad.dxf.rejected': '{n} invalid object(s) rejected.',
     'cad.util.layers': 'Service layers', 'cad.util.layersDone': '{n} layers added (CHWS, CHWR, HWS, CA, PW, WFI, ...)',
-    'cad.util.layersNone': 'The service layers are already there.', 'cad.util.bom': 'Equipment list (CSV)', 'cad.util.bomNone': 'No equipment or blocks in the drawing.',
+    'cad.util.layersNone': 'The service layers are already there.', 'cad.util.bom': 'Equipment and lengths (CSV)', 'cad.util.bomNone': 'No equipment or blocks in the drawing.',
     'cad.util.rooms': 'Room and area schedule (CSV)', 'cad.util.roomsNone': 'No rooms (rectangles or closed shapes on the walls layer).',
     'cad.csv.item': 'Item', 'cad.csv.code': 'Code', 'cad.csv.cat': 'Category', 'cad.csv.size': 'Size (mm)', 'cad.csv.layer': 'Layer', 'cad.csv.qty': 'Qty',
-    'cad.csv.room': 'Room', 'cad.csv.area': 'Area (m²)', 'cad.csv.perim': 'Perimeter (m)', 'cad.csv.total': 'Total',
+    'cad.csv.runs': 'Service run lengths', 'cad.csv.run': 'Service run', 'cad.csv.lenM': 'Length (m)', 'cad.csv.room': 'Room', 'cad.csv.area': 'Area (m²)', 'cad.csv.perim': 'Perimeter (m)', 'cad.csv.total': 'Total',
     'cad.cmd.keys': 'Draw: L line, PL polyline, REC rectangle, C circle, A arc, EL ellipse, SPL curve, POL polygon, SK freehand, W wall, T text, MT multiline text, H hatch. Modify: M move, CO copy, RO rotate, MI mirror, SC scale, S stretch, O offset, TR trim, EX extend, F fillet, CHA chamfer, BR break, J join, AR array, X explode, MA match properties, E erase. Blocks: B create, I insert, G group, UG ungroup. Dimensions: DIM aligned, DLI linear, DAN angular, DRA radius, DDI diameter, LE leader. Inquiry: DI distance, AA area, LI list, ID point. View: Z extents, ZW window. Ctrl+Z/Y undo/redo, Ctrl+C/V copy/paste, Ctrl+A select all. F3 osnap, F8 ortho, F9 grid, F10 polar. Enter, Space or right-click = finish, Esc = cancel, wheel = zoom, press the wheel and drag = pan.'
   });
 
@@ -654,7 +666,7 @@
       justDragged: false,
       set: { t: 200, doorW: 900, winW: 1200, text: 'Text', textH: 3, sides: 6, offset: 500, layer: 'draft',
         filletR: 0, chamD: 100, chamD2: 100, polarInc: 15, hatchPat: 'ANSI31', hatchScale: 1, hatchAng: 0,
-        arRows: 2, arCols: 3, arDx: 1000, arDy: 1000, arN: 6, arAng: 360, insScale: 1, insRot: 0, lastBlock: null },
+        pipeSize: 'DN100', pipeArrows: true, arRows: 2, arCols: 3, arDx: 1000, arDy: 1000, arN: 6, arAng: 360, insScale: 1, insRot: 0, lastBlock: null },
       clip: null, hotGrip: null, gripDrag: null, dragMove: null, polarHit: null, R: null,
       cmd: null,           // current AutoCAD-style command (see the command engine below)
       aids: (function () {
@@ -852,6 +864,21 @@
       zoomBox: function (a, b) { zoomBox(a, b); },
       saveSet: function () { saveSettings(); },
       render: function () { renderAll(); },
+      n: function () { return present().sheet.scale || 50; },
+      // add objects that belong together as one group (edit() strips groups from copies, so this path keeps them)
+      addGrouped: function (ents) {
+        var doc = M.cloneDoc(present()), ids = [];
+        ents.forEach(function (e0) {
+          var e = JSON.parse(JSON.stringify(e0));
+          e.layer = e.layer || M.defaultLayer(e);
+          if (M.entityErrors(e, doc.layers, doc.blocks || {}).length) return;
+          e.id = doc.nextId++; doc.entities.push(e); ids.push(e.id);
+        });
+        apply(doc);
+        return ids;
+      },
+      underlay: function () { return st.underlay; },
+      setUnderlay: function (u) { setUnderlay(u); },
       get clip() { return st.clip; }
     };
 
@@ -1186,7 +1213,7 @@
       var doc = present();
       st.snapHit = null;
       if (st.aids.osnap && st.tool !== 'pan' && st.tool !== 'select') {
-        var s = D.findSnap(doc, raw, 12 / raw.s);
+        var s = D.findSnap(doc, raw, 12 / raw.s, undefined, st.cmd && (st.cmd.pts.length || st.cmd.base) ? basePoint() : null);
         if (s) { st.snapHit = s; return { x: s.x, y: s.y, s: raw.s, raw: raw }; }
       }
       var p = st.aids.grid ? M.snapPoint(raw.x, raw.y, doc.grid) : { x: raw.x, y: raw.y };
@@ -1342,6 +1369,9 @@
         if (s.kind === 'mid') node = svgNode('polygon', { points: [s.x, s.y - h, s.x + h, s.y + h, s.x - h, s.y + h].join(' ') });
         else if (s.kind === 'center') node = svgNode('circle', { cx: s.x, cy: s.y, r: h });
         else if (s.kind === 'quad') node = svgNode('polygon', { points: [s.x, s.y - h, s.x + h, s.y, s.x, s.y + h, s.x - h, s.y].join(' ') });
+        else if (s.kind === 'perp') node = svgNode('path', { d: 'M' + (s.x - h) + ' ' + (s.y - h) + 'V' + (s.y + h) + 'H' + (s.x + h) + 'M' + (s.x - h) + ' ' + s.y + 'H' + s.x + 'V' + (s.y + h) });
+        else if (s.kind === 'tan') node = svgNode('path', { d: 'M' + (s.x - h) + ' ' + (s.y - h) + 'H' + (s.x + h) + 'M' + (s.x + h * 0.8) + ' ' + s.y + 'A' + h * 0.8 + ' ' + h * 0.8 + ' 0 1 1 ' + (s.x + h * 0.79) + ' ' + (s.y - 0.01) });
+        else if (s.kind === 'near') node = svgNode('path', { d: 'M' + (s.x - h) + ' ' + (s.y - h) + 'L' + (s.x + h) + ' ' + (s.y + h) + 'H' + (s.x - h) + 'L' + (s.x + h) + ' ' + (s.y - h) + 'Z' });
         else if (s.kind === 'int') node = svgNode('path', { d: 'M' + (s.x - h) + ' ' + (s.y - h) + 'L' + (s.x + h) + ' ' + (s.y + h) + 'M' + (s.x + h) + ' ' + (s.y - h) + 'L' + (s.x - h) + ' ' + (s.y + h) });
         else node = svgNode('rect', { x: s.x - h, y: s.y - h, width: 2 * h, height: 2 * h });
         Object.keys(st2).forEach(function (k2) { node.setAttribute(k2, st2[k2]); });
@@ -1515,6 +1545,38 @@
       box.appendChild(actions);
     }
 
+    /* ---------- image underlay (trace a site plan or a photo of a drawing) ---------- */
+    function validUnderlay(u) {
+      if (!u || typeof u.src !== 'string' || !/^data:image\//.test(u.src)) return null;
+      var n = ['x', 'y', 'w', 'h', 'opacity'].every(function (k) { return typeof u[k] === 'number' && isFinite(u[k]); });
+      return n && u.w > 0 && u.h > 0 ? { src: u.src, x: u.x, y: u.y, w: u.w, h: u.h, opacity: Math.max(0.1, Math.min(1, u.opacity)) } : null;
+    }
+    function setUnderlay(u) {
+      st.underlay = u;
+      if (st.R) st.R.setUnderlay(u);
+      if (u) { if (!UA.storage.set('cad.underlay', u)) { UA.storage.set('cad.underlay', null); UA.toast(UA.t('cad.under.noKeep')); } }
+      else UA.storage.set('cad.underlay', null);
+      if (st.underOpacity) { st.underOpacity.disabled = !u; if (u) st.underOpacity.value = String(Math.round(u.opacity * 10) / 10); }
+    }
+    function importUnderlay(f) {
+      if (!f) return;
+      if (!/^image\//.test(f.type)) { showErrors([UA.t('cad.under.bad')]); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var v = st.view, w = v.w * 0.8, h = w * img.naturalHeight / Math.max(1, img.naturalWidth);
+          if (h > v.h * 0.8) { h = v.h * 0.8; w = h * img.naturalWidth / Math.max(1, img.naturalHeight); }
+          setUnderlay({ src: String(rd.result), x: v.x + (v.w - w) / 2, y: v.y + (v.h - h) / 2, w: w, h: h, opacity: 0.5 });
+          log(UA.t('cad.under.done'));
+          UA.toast(UA.t('cad.under.done'));
+        };
+        img.onerror = function () { showErrors([UA.t('cad.under.bad')]); };
+        img.src = String(rd.result);
+      };
+      rd.readAsDataURL(f);
+    }
+
     /* ---------- DXF and utilities reports ---------- */
     function exportDxf() {
       var doc = present();
@@ -1552,10 +1614,13 @@
       UA.toast(UA.t('cad.util.layersDone', { n: r.added }));
     }
     function exportBom() {
-      var rows = UA.cad.report.bom(present(), UA.lang);
-      if (!rows.length) { UA.toast(UA.t('cad.util.bomNone')); return; }
-      var csv = UA.cad.report.toCsv([[UA.t('cad.csv.item'), UA.t('cad.csv.code'), UA.t('cad.csv.cat'), UA.t('cad.csv.size'), UA.t('cad.csv.layer'), UA.t('cad.csv.qty')]]
-        .concat(rows.map(function (r) { return [r.item, r.code, r.category, r.size, r.layer, r.count]; })));
+      var rows = UA.cad.report.bom(present(), UA.lang), runs = UA.cad.report.runLengths(present());
+      if (!rows.length && !runs.length) { UA.toast(UA.t('cad.util.bomNone')); return; }
+      var table = [[UA.t('cad.csv.item'), UA.t('cad.csv.code'), UA.t('cad.csv.cat'), UA.t('cad.csv.size'), UA.t('cad.csv.layer'), UA.t('cad.csv.qty')]]
+        .concat(rows.map(function (r) { return [r.item, r.code, r.category, r.size, r.layer, r.count]; }));
+      if (runs.length) table = table.concat([[]], [[UA.t('cad.csv.runs'), '', '', '', UA.t('cad.csv.layer'), UA.t('cad.csv.lenM')]],
+        runs.map(function (r) { return [UA.t('cad.csv.run'), '', '', '', r.layer, r.length.toFixed(2)]; }));
+      var csv = UA.cad.report.toCsv(table);
       UA.download(fileBase(present()) + '-bom.csv', csv, 'text/csv');
       UA.toast(UA.t('cad.exported', { name: 'BOM CSV' }));
     }
@@ -1701,7 +1766,9 @@
       showWarnings(list);
     }
     function saveJson() {
-      UA.download(fileBase(present()) + '-project.json', M.serialize(present()), 'application/json');
+      var out = M.serialize(present());
+      if (st.underlay) { var o = JSON.parse(out); o.underlay = st.underlay; out = JSON.stringify(o, null, 1); }
+      UA.download(fileBase(present()) + '-project.json', out, 'application/json');
       UA.toast(UA.t('cad.exported', { name: 'JSON' }));
     }
     // messages from the last action (export, import); they stay until the next change to the drawing
@@ -2032,6 +2099,15 @@
       st.snapHit = null;
       renderOverlay();
     }
+    // size written in the service-line tag (DN100, 4x95 mm², ...) and the flow arrows switch
+    function pipeSizeField() {
+      var i = UA.h('input', { type: 'text', class: 'input cad-pipe-size', value: st.set.pipeSize, 'aria-label': UA.t('cad.set.pipeSize'), title: UA.t('cad.set.pipeSize'), dir: 'ltr' });
+      i.addEventListener('change', function () { st.set.pipeSize = i.value.trim(); saveSettings(); renderHint(); });
+      var cb = UA.h('input', { type: 'checkbox', class: 'cad-pipe-arrows' });
+      cb.checked = !!st.set.pipeArrows;
+      cb.addEventListener('change', function () { st.set.pipeArrows = cb.checked; saveSettings(); });
+      return UA.h('span', { class: 'cad-pipe-opts' }, i, UA.h('label', { class: 'cad-check' }, cb, UA.h('span', null, UA.t('cad.set.pipeArrows'))));
+    }
     function group(nameKey, ids, extra) {
       return UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t(nameKey)), ids.map(toolBtn), extra || null);
     }
@@ -2054,6 +2130,8 @@
       });
       return UA.h('div', { class: 'cad-pal-group' }, UA.h('h3', null, UA.t('cad.palette.' + cat)), strip);
     }
+    st.underInput = UA.h('input', { type: 'file', accept: 'image/*', class: 'cad-file-hidden', 'aria-label': UA.t('cad.under.add') });
+    st.underInput.addEventListener('change', function () { importUnderlay(st.underInput.files && st.underInput.files[0]); st.underInput.value = ''; });
     st.dxfInput = UA.h('input', { type: 'file', accept: '.dxf', class: 'cad-file-hidden', 'aria-label': UA.t('cad.dxf.import') });
     st.dxfInput.addEventListener('change', function () { importDxfFile(st.dxfInput.files && st.dxfInput.files[0]); st.dxfInput.value = ''; });
     var RIBBON = {
@@ -2066,8 +2144,17 @@
         UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.dxf')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-import', onclick: function () { st.dxfInput.click(); } }, UA.t('cad.dxf.import')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'dxf-export', 'data-selftest-skip': true, onclick: exportDxf }, UA.t('cad.dxf.export')),
-          st.dxfInput)],
+          st.dxfInput),
+        UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.under')),
+          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'under-add', onclick: function () { st.underInput.click(); } }, UA.t('cad.under.add')),
+          toolBtn('ucal'), toolBtn('umove'),
+          st.underOpacity = UA.h('select', { class: 'input cad-under-op', 'aria-label': UA.t('cad.under.opacity'), title: UA.t('cad.under.opacity'),
+            onchange: function () { if (st.underlay) setUnderlay(Object.assign({}, st.underlay, { opacity: Number(st.underOpacity.value) })); } },
+            [1, 0.7, 0.5, 0.3, 0.15].map(function (o) { return UA.h('option', { value: String(o) }, Math.round(o * 100) + ' %'); })),
+          UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'under-remove', onclick: function () { setUnderlay(null); } }, UA.t('cad.under.remove')),
+          st.underInput)],
       util: [UA.h('div', { class: 'cad-tgroup' }, UA.h('span', { class: 'cad-tgroup-name' }, UA.t('cad.grp.util')),
+          toolBtn('pipe'), pipeSizeField(),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'service-layers', onclick: addServiceLayers }, UA.t('cad.util.layers')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'bom', 'data-selftest-skip': true, onclick: exportBom }, UA.t('cad.util.bom')),
           UA.h('button', { type: 'button', class: 'btn cad-tool', 'data-act': 'rooms', 'data-selftest-skip': true, onclick: exportRooms }, UA.t('cad.util.rooms'))),
@@ -2107,6 +2194,8 @@
     st.svg = svgNode('svg', { class: 'cad-svg', role: 'img', tabindex: '0', 'aria-label': UA.t('cad.title') });
     st.svg.style.direction = 'ltr';
     st.R = UA.cad.canvas.create(st.svg, uid);
+    st.underlay = validUnderlay(UA.storage.get('cad.underlay', null));
+    st.R.setUnderlay(st.underlay);
     st.canvasWrap = UA.h('div', { class: 'cad-canvas-wrap' }, st.svg);
     st.statusCursor = UA.h('span', { class: 'mono cad-cursor' });
     st.statusHint = UA.h('span', { class: 'cad-hint', role: 'status' });
@@ -2511,6 +2600,7 @@
           if (!r.ok) { showErrors(r.errors.map(function (e) { return UA.t(e.key, e.vars); })); return; }
           st.sel = [];
           apply(r.doc);
+          try { var raw0 = JSON.parse(String(rd.result)); setUnderlay(validUnderlay(raw0.underlay)); } catch (err) { setUnderlay(null); }
           fitView();
           UA.toast(UA.t('cad.loaded'));
         };

@@ -419,11 +419,11 @@
     } else if (e.type === 'text' || e.type === 'sym') add(e.x, e.y, 'ins');
     return out;
   }
-  var SNAP_RANK = { end: 0, int: 0, center: 1, quad: 1, mid: 2, ins: 2 };
+  var SNAP_RANK = { end: 0, int: 0, center: 1, quad: 1, mid: 2, ins: 2 , perp: 2, tan: 2, near: 6 };
 
   // Nearest snap point to p within tol (model mm): endpoint, midpoint, center, quadrant, insertion or
   // intersection of line-like entities near p. Returns {x, y, kind} or null.
-  function findSnap(doc, p, tol, skipId) {
+  function findSnap(doc, p, tol, skipId, base) {
     var near = doc.entities.filter(function (e) {
       if (e.id === skipId || !M().isSelectable(doc, e, { includeLocked: true })) return false;
       var b = M().entityBounds(doc, e);
@@ -450,6 +450,36 @@
         cands.push({ x: A[0] + t * (B[0] - A[0]), y: A[1] + t * (B[1] - A[1]), kind: 'int' });
       }
     }
+    // perpendicular and tangent from the base point of the running command; nearest point on any object
+    segList.forEach(function (sg) {
+      var A = sg.a, B = sg.b, dx = B[0] - A[0], dy = B[1] - A[1], L2 = dx * dx + dy * dy;
+      if (L2 < EPS) return;
+      var tn = ((p.x - A[0]) * dx + (p.y - A[1]) * dy) / L2;
+      if (tn >= 0 && tn <= 1) cands.push({ x: A[0] + tn * dx, y: A[1] + tn * dy, kind: 'near' });
+      if (base) {
+        var tp = ((base.x - A[0]) * dx + (base.y - A[1]) * dy) / L2;
+        if (tp >= -1e-9 && tp <= 1 + 1e-9) cands.push({ x: A[0] + tp * dx, y: A[1] + tp * dy, kind: 'perp' });
+      }
+    });
+    near.forEach(function (e) {
+      if (e.type !== 'circle' && e.type !== 'arc') return;
+      var cx = e.cx, cy = e.cy, r = e.r, dd = Math.hypot(p.x - cx, p.y - cy);
+      if (Math.abs(dd - r) <= tol && dd > EPS) cands.push({ x: cx + (p.x - cx) / dd * r, y: cy + (p.y - cy) / dd * r, kind: 'near', arc: e });
+      if (base) {
+        var bd = Math.hypot(base.x - cx, base.y - cy);
+        if (bd > r + EPS) {
+          var a0 = Math.atan2(base.y - cy, base.x - cx), da = Math.acos(r / bd);
+          [a0 + da, a0 - da].forEach(function (a) { cands.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), kind: 'tan', arc: e }); });
+        }
+        // perpendicular to a circle: the point on the circle in line with the centre
+        if (bd > EPS) [1, -1].forEach(function (sg) { cands.push({ x: cx + sg * (base.x - cx) / bd * r, y: cy + sg * (base.y - cy) / bd * r, kind: 'perp', arc: e }); });
+      }
+    });
+    cands = cands.filter(function (c) {
+      if (!c.arc || c.arc.type !== 'arc') return true;
+      var ang = Math.atan2(c.y - c.arc.cy, c.x - c.arc.cx) * 180 / Math.PI, sw = M().arcSweep(c.arc.a1, c.arc.a2);
+      return norm360(ang - c.arc.a1) <= sw + 1e-6;
+    });
     var best = null, bestScore = Infinity;
     cands.forEach(function (c) {
       var d = Math.hypot(c.x - p.x, c.y - p.y);
