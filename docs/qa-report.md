@@ -355,3 +355,36 @@ The advisor review flagged these after the last write-up. I re-ran them on 7741a
 - The real print dialog.
 - Real iOS and Android devices.
 - The external GitHub link added to Home (`https://github.com/MomenFouad93/Utilities-App`, `target="_blank"`). It can't be opened without network access. The lead should confirm it opens, for example that the repository is public.
+
+---
+
+## Final confirmation (806701c)
+
+**Date:** 2026-11-29
+**Same rules:** I edited only this report and ran no git commands.
+
+The code tested is the checkout in `/home/claude/utilities-app`, which the coordinator identified as commit 806701c. Because I ran no git commands, I didn't verify that hash myself. My copy of the build script reproduces `dist/utilities-app.html` byte for byte (402,110 bytes).
+
+### Verdict
+
+**Ready for delivery.** No critical, major or minor defects remain open from any QA pass. The only remaining items need a human or a real device (listed at the end).
+
+### Results
+
+| Item | Builds and languages | Status | Evidence |
+|---|---|---|---|
+| N6: filled protocol print | index and dist, EN and AR | **Fixed** | Test row:<br>- criterion "Thickness 100 mm and k 0.023 per datasheet DS-123"<br>- result "Measured 100 mm, k 0.023 on certificate C-77"<br>- verdict "Does not comply"<br>- signer "A. Engineer (QA)"<br>- date 2026-11-29<br>Read on the rendered A4 page (`/tmp/qa-out/fq-index-en-2.png`, `fq-index-ar-2.png`), every typed string appears in full and wraps inside its cell. The verdict reads "Does not comply" (EN) or "غير مطابق" (AR), and the other rows read "Open" or "مفتوح". All 7 columns are on the page. The dist renders are pixel-identical to the index renders. |
+| N4: empty dates | index and dist, EN and AR | **Fixed** | The 5 empty date cells print blank. No "mm/dd/yyyy" text in any of the 4 PDFs. |
+| N5: import → switch language → import | index and dist, starting in EN and in AR | **Fixed** | Rows stay at 8 → 8. The toast reads "The imported loads are already in the schedule." or "الأحمال المستوردة موجودة بالفعل في الجدول." |
+| N7: HVAC with room height 0 → Qualification basis | index and dist, EN and AR | **Fixed** | Reads "Air changes: — (the last run gave no value for this item: a required input was missing, or for BMS the band was not reached)". The Arabic wording matches. |
+| t13: print-media table scan, all 9 sections | index and dist, EN and AR | **Pass** | 0 cells under 34 px wide, and 0 visible nav, header or button elements. |
+| t1 smoke run | index and dist, AR and EN, 1366 and 390 | **Pass** | 72 section loads with 0 exceptions, 0 console errors, 0 dialogs, 0 raw i18n keys, no NaN/undefined and no blank section. |
+| Unit tests | — | **Pass** | `node --test tests/*.test.js`: 235 tests, 235 pass, 0 fail, 0 skipped. |
+
+### Still open: human or device checks only
+
+- **GitHub link on Home.** The external link (`https://github.com/MomenFouad93/Utilities-App`) couldn't be opened without network access. The lead must confirm it opens (for example, that the repository is public).
+- **Real print dialog.** Print was verified with `Page.printToPDF`.
+- **Real iOS and Android devices.** Mobile was tested with Chrome device and touch emulation.
+- **Other browsers.** Only Chrome was tested.
+- **Button sweep at 390 px.** The full sweep ran at 1366 px only.
