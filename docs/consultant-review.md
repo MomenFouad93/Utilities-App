@@ -36,17 +36,17 @@ Inputs: L = 10, W = 10, H = 3 m; t = 0.100 m; k = 0.023 W/mK; h_in = 8.7, h_out 
 1. Panel U: U = 1/(1/8.7 + 0.1/0.023 + 1/23) = 1/4.50625 = 0.221914 W/m2K.
 2. Walls: gross 2(10+10)3 = 120 m2; door 2.52 m2, so net 117.48 m2. The door is counted at the same U and T_out, so the total is 120 m2. Q_walls = 0.221914 x 120 x (25 - (-20)) / 1000 = 1.19834 kW.
 3. Ceiling: 0.221914 x 100 x 45 / 1000 = 0.99861 kW.
-4. Floor: 0.221914 x 100 x (20 - (-20)) / 1000 = 0.88766 kW.
-5. Q_trans = 3.08461 kW.
+4. Floor: U_floor = 0.2219 (v1.1 input) x 100 x (20 - (-20)) / 1000 = 0.88760 kW. (Phase 1 used the unrounded 0.221914, which gave 0.88766 kW.)
+5. Q_trans = 3.08455 kW (v1.1, with U_floor = 0.2219).
 6. Infiltration: V = 300 m3; V_dot = N_day V/24 = 25 m3/h (SPEC calls this mdot). Room air at -20 C, 85 % over ice: p_w = 0.85 x 103.260 = 87.77 Pa; W = 0.00053922; h_in = 1.006 x (-20) + 0.00053922 x (2501 + 1.86 x (-20)) = -20.120 + 0.00053922 x 2463.8 = -18.7915 kJ/kg; rho_in = 1.39396 kg/m3. Outdoor air at 25 C, 50 %: W = 0.0098810, h_out = 50.3220 kJ/kg. Q_inf = 25 x 1.39396 x (50.3220 - (-18.7915)) / 3600 = 0.66904 kW.
 7. Product load, branch 1 (T_in > T_fp > T_room): q = 3.6 (5 - (-1)) + 250 + 1.8 (-1 - (-20)) = 21.6 + 250 + 34.2 = 305.8 kJ/kg. Q_prod = 1000 x 305.8 / (24 x 3600) = 3.53935 kW.
 8. Fans: 2 x 0.75 x 1 = 1.5 kW. Lights: 5 x 100/1000 = 0.5 kW. People: 2 x 0.3 x 2/24 = 0.05 kW. Defrost: 0.
 9. Q_sub = 3.08461 + 0.66904 + 3.53935 + 1.5 + 0.5 + 0.05 + 0 = 9.34300 kW.
 10. Q_design = 9.34300 x 1.10 = 10.27730 kW.
 11. Q0 = 10.27730 x 24/16 = 15.41595 kW.
-12. P_elec = 15.41595 / 2.0 = 7.70797 kW.
+12. P_elec: not computed in v1.1 (COP_est has no default, and Example A does not supply one).
 
-Final: Q_trans 3.0846 kW; Q_inf 0.6690 kW; Q_prod 3.5394 kW; Q_sub 9.3430 kW; Q_design 10.2773 kW; Q0 15.4159 kW; P_elec 7.7080 kW. Transmission share 33.0 %. No warning from the section 2.6 list fires (t_run in range, Q_prod nonzero, transmission share below 60 %). The panel-joint and floor warnings the SPEC asks for are not in the warning list (SPEC issue 11).
+Final (v1.1): Q_trans 3.0846 kW; Q_inf 0.6690 kW; Q_prod 3.5394 kW; Q_sub 9.3429 kW; Q_design 10.2772 kW; Q0 15.4159 kW. Transmission share 33.0 %. No warning from the section 2.6 list fires (t_run in range, Q_prod nonzero, transmission share below 60 %). The panel-joint and floor warnings the SPEC asks for are not in the warning list (SPEC issue 11).
 
 ### Example B, office-like HVAC block (SPEC 3.1)
 
@@ -63,7 +63,7 @@ Inputs: T_i = 24 C, RH_i = 50 %; T_o = 40 C, RH_o = 35 %. Walls U 0.45, A 60, T_
    - with solar: 1.15154 m3/s.
    - recommended room-only basis (envelope + solar + internal sensible = 8.638 kW): 0.79954 m3/s.
 8. V_oa = 0.2 m3/s is below V_sup on every basis, so the outdoor-air warning does not fire. SHR is inside 0.5 to 0.95, so the SHR warning does not fire.
-9. ACH cannot be computed. The example gives no room volume.
+9. v1.1 gives V_room = 300 m3 (3.0 m height). ACH = 0.79954 x 3600 / 300 = 9.5944 per hour.
 
 ### Example C, cleanroom air change and recovery (SPEC 3.2)
 
@@ -163,7 +163,7 @@ Ordered by impact. "Correct" gives the value or formula; "Basis" gives the reaso
 
 21. **BMS stability, section 5.** Explicit Euler is stable for this first-order loop only if dt < about 2C/(Kp + UA). For Example E: 2 x 60/3.6 = 33 s, so dt = 1 s is fine. Correct: the UI must compute this limit and warn if the chosen dt exceeds it. Basis: stability of explicit Euler on a first-order system.
 
-22. **Example B has no room volume, so ACH cannot be computed.** Section 3 defines ACH but Example B does not supply the volume. Correct: add a room volume to Example B or remove the ACH output from that example. Basis: the formula needs V_room.
+22. **Example B has no room volume, so ACH cannot be computed.** (Resolved in SPEC v1.1: V_room = 300 m3.) Section 3 defines ACH but v1.0 Example B did not supply the volume. Correct: add a room volume to Example B or remove the ACH output from that example. Basis: the formula needs V_room.
 
 ### U-value basis, section 2.1
 
@@ -238,16 +238,33 @@ These are estimates on typical values; the SPEC gives no source for them.
 | Item | Reading used | Alternate (in fixture) |
 |---|---|---|
 | Door area in wall total (Example A) | Door at same U and T_out, so total 120 m2 | Wall net 117.48 m2 reported separately |
-| Solar gain in Example B | Literal SPEC totals (no solar) as Q_s_literal | Q_s_with_solar, Q_total_with_solar, SHR_with_solar |
-| Outdoor-air sensible in supply air | Literal (includes OA) as V_sup_literal | Room-only as V_sup_room_only (recommended) |
+| Solar gain in Example B | Included in Q_s (v1.1 reported value, 12.44 kW) | Literal without solar kept as Q_s_without_solar_check (9.44 kW) |
+| Outdoor-air sensible in supply air | Room sensible only, V_sup (v1.1, 0.79954 m3/s) | Coil load Q_coil_s reported separately |
 | Transformer rated current | Load current (42.77 A) for cable | Rated current (72.17 A) as I_transformer_rated |
 | Voltage-drop phi and current | PF_total and load current | After-correction values as alternates |
 | Recovery target (Example C) | 1 % of initial (ln 100) | Stated in the review, not a separate output |
 | Floor in Example A | Included (floor_insulated = true) | Not an alternate; the SPEC rule is in issue 7 |
-| ACH in Example B | Not computed | Needs room volume (issue 22) |
+| ACH in Example B | 9.5944 per hour with V_room = 300 m3 (v1.1) | None |
+
+## SPEC v1.1 applied
+
+Checked against the v1.1 text of docs/SPEC.md (no js/ or tests/ read). tests/fixtures/expected.json is updated to v1.1 and keeps the same schema.
+
+- Psychrometric enthalpy: value 38.5517 kJ/kg. The v1.1 check reads "approx 38.5", which is truncated; 38.55 rounds to 38.6 at one decimal. Suggest the check reads "38.55". A test that compares against 38.5 with 0.05 tolerance would fail (difference 0.0517).
+- Example A: walls and door at U_panel (120 m2 total); floor at U_floor = 0.2219 (input). Q_trans = 3.08455 kW; Q0 = 15.41585 kW. P_elec is not computed and is removed from the fixture. Example A is otherwise unchanged; the floor change moves Q0 by 0.0001 kW.
+- Example B: reported Q_s = 12.44093 kW (solar included); Q_room_s = 8.638 kW; V_sup = 0.79954 m3/s from room sensible only; Q_coil_s = 12.44093 kW; V_room = 300 m3 gives ACH = 9.5944 per hour; SHR = 0.72110. The without-solar check reads 9.44093 kW. The v1.1 text says Q_oa_s is approx 3.83 kW; the formula gives 3.80293 kW, so the text should read 3.80.
+- Example D: S_total in VA (29,632 VA); I_load = 42.770 A. The rating list now includes 200, 315 and 500 kVA; 50 kVA is still the selected rating.
+- Examples E and F: Q_cool = 10 kW from t = 0 in E (wording now explicit). The virtual ventilation flow is zero in both, so the analytic values are unchanged.
+- Example E2 (new, P-only, unsaturated): T_ss = 24.2222 C and steady Q_cool = 6.6667 kW, checked against the energy balance 2 - 0.6 (T_ss - 32). An Euler simulation (dt = 1 s) enters the 0.05 K band at about 71 s, with no saturation at any step.
+- Product load (SPEC 2.4 v1.1, corrected cp assignment):
+  - Branch 2 (T_in = -5 C, T_room = -20 C, T_fp = -1 C): q = cp_below x 15 = 1.8 x 15 = 27.0 kJ/kg; Q_prod = 1000 x 27.0 / 86400 = 0.3125 kW. The v1.0 cp_above would give 0.625 kW.
+  - Branch 3 (T_in = 10 C, T_room = 2 C): q = cp_above x 8 = 3.6 x 8 = 28.8 kJ/kg; Q_prod = 0.33333 kW. The v1.0 cp_below would give 0.16667 kW.
+  - Clamp (T_in = -25 C, T_room = -20 C): raw q = 1.8 x (-5) = -9.0 kJ/kg, clamped to 0, Q_prod = 0, with the "product colder than room" warning.
+- Fixture group productLoad holds these values.
+- Still open in v1.1 text: section 3.2 retains the "hours?" wording; the section 3.1 Q_oa_s figure (3.83) should read 3.80; the section 1 check should read 38.55.
 
 ## Items the main session should note
 
 - The SPEC issues are gaps or errors in the basis document, not implementation bugs. Confirm them, or correct SPEC.md, before the calc owners build to it.
-- Fixture values that differ from the SPEC's literal reading are named as alternates: Q_s_with_solar, V_sup_room_only, and the Example D alternate current and voltage drop. Example A does not exercise product-load branches 2 and 3, so no fixture value depends on the specific-heat swap in issue 2.
+- The fixture follows SPEC v1.1 for the reported values. Alternates kept: Example D after-correction current and voltage drop, the without-solar check in Example B, and the product-load branch 2 and 3 checks (group productLoad), which exercise the corrected specific-heat assignment in issue 2. Example A still uses only branch 1.
 - Psychrometric check of 42.9 kJ/kg (issue 1) is the only wrong reference value in section 1. The remaining reference values match the formulas.

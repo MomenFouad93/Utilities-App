@@ -1,0 +1,92 @@
+/* Utilities App - drawing section. Drawing-sheet look: paper, hairline rules, title-block frame.
+ * Mobile first (390 px): the palette is a horizontal strip, panels stack below the canvas.
+ */
+.cad-toolbar {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding: 8px; margin-bottom: 10px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.cad-tool { min-height: 38px; padding: 6px 10px; font-size: 14px; }
+.cad-tool[aria-pressed="true"], .cad-tool.is-active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.cad-sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 4px; }
+
+.cad-palette {
+  margin-bottom: 10px; padding: 8px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.cad-pal-group + .cad-pal-group { margin-top: 8px; }
+.cad-pal-group h3 { margin: 0 0 6px; font-size: 13px; }
+.cad-pal-strip {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.cad-sym {
+  flex: 0 0 auto; min-width: 124px; min-height: 46px; padding: 6px 8px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  font: inherit; text-align: start; color: var(--ink); cursor: grab;
+  background: #fff; border: 1px solid var(--rule-strong); border-radius: var(--radius);
+  touch-action: pan-x;
+}
+.cad-sym:hover { border-color: var(--ink-2); }
+.cad-sym-name { font-weight: 600; font-size: 13px; }
+.cad-sym-size { font-size: 11px; color: var(--ink-3); direction: ltr; }
+.cad-pal-note { margin: 8px 0 0; font-size: 12px; }
+
+.cad-work { display: grid; gap: 12px; }
+.cad-canvas {
+  padding: 6px; background: var(--surface);
+  border: 1px solid var(--rule-strong); border-radius: var(--radius);
+}
+.cad-svg {
+  display: block; width: 100%; height: 340px; background: #fff;
+  border: 1px solid var(--rule); touch-action: none; direction: ltr;
+}
+.cad-svg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cad-status {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline;
+  justify-content: space-between; margin: 6px 0; font-size: 13px; color: var(--ink-2);
+}
+.cad-hint { flex: 1 1 100%; }
+.cad-scale-line { font-family: var(--mono); font-size: 12px; color: var(--ink); direction: ltr; }
+.cad-zoom { margin-top: 4px; align-items: center; }
+.cad-zoom .btn { min-width: 40px; }
+.cad-cursor { font-size: 12px; color: var(--ink-3); direction: ltr; }
+
+.cad-side { display: grid; gap: 12px; }
+.cad-panel {
+  margin: 0; padding: 12px;
+  background: var(--surface); border: 1px solid var(--rule); border-radius: var(--radius);
+}
+.cad-panel-title {
+  margin: 0 0 10px; padding-bottom: 6px; font-size: 14px;
+  border-bottom: 1px solid var(--rule);
+}
+.cad-panel h3 { margin: 12px 0 6px; font-size: 13px; }
+.cad-panel .field + .field { margin-top: 8px; }
+.cad-panel [hidden] { display: none; }
+.cad-layers { display: grid; gap: 8px; }
+.cad-layer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+.cad-layer-name { min-width: 110px; font-weight: 600; }
+.cad-check { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; min-height: 32px; }
+.cad-check input { width: 18px; height: 18px; margin: 0; }
+.cad-file { width: 100%; font: inherit; }
+
+.cad-preview { margin-top: 14px; }
+.cad-sheet {
+  padding: 10px; overflow: hidden;
+  background: #fbfbf7; border: 1px solid var(--rule-strong);
+  box-shadow: 0 1px 2px rgba(29, 39, 51, .12);
+}
+.cad-sheet svg { display: block; width: 100%; height: auto; }
+.cad-warn:empty { display: none; }
+.cad-warn { margin-top: 10px; }
+
+@media (min-width: 700px) {
+  .cad-svg { height: 440px; }
+  .cad-sym { min-width: 150px; }
+}
+@media (min-width: 960px) {
+  .cad-work { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
+  .cad-svg { height: 560px; }
+  .cad-side { position: sticky; top: 110px; max-height: calc(100vh - 130px); overflow-y: auto; }
+}

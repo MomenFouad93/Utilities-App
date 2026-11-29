@@ -1,0 +1,616 @@
+{
+  "psychro": {
+    "p_ws_water_0C": {
+      "value": 611.2129,
+      "unit": "Pa",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 1 Hyland-Wexler over water, T=273.15 K; SPEC quotes 611.2 Pa, tolerance = half of last quoted digit (0.1 Pa)"
+    },
+    "p_ws_water_20C": {
+      "value": 2338.804,
+      "unit": "Pa",
+      "tolerance_abs": 0.5,
+      "source": "SPEC 1 Hyland-Wexler over water; SPEC quotes 2339 Pa, tolerance = half of last quoted digit (1 Pa)"
+    },
+    "p_ws_ice_m20C": {
+      "value": 103.2604,
+      "unit": "Pa",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 1 Hyland-Wexler over ice (T<0); SPEC quotes approx 103.3 Pa, tolerance = half of quoted digit (0.1 Pa)"
+    },
+    "W_20C_50pct": {
+      "value": 0.0072617,
+      "unit": "kg/kg",
+      "tolerance_abs": 0.000005,
+      "source": "SPEC 1 W = 0.621945 p_w/(P-p_w), p_w = 0.5 p_ws(20 C), P=101325 Pa; SPEC quotes 0.00726, tolerance = half of last quoted digit"
+    },
+    "h_20C_50pct": {
+      "value": 38.5517,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 1 v1.1 enthalpy h = 1.006 T + W (2501 + 1.86 T) at W from 20 C/50 %. v1.1 check reads approx 38.5, but 38.5517 rounds to 38.6 at one decimal; the check should read 38.55 (review SPEC v1.1 section). Tolerance is closed-form, 1e-4 relative"
+    },
+    "rho_20C_50pct": {
+      "value": 1.198898,
+      "unit": "kg/m3",
+      "tolerance_abs": 0.00012,
+      "source": "SPEC 1 rho = (P-p_w)/(287.042 T_K) + p_w/(461.495 T_K); SPEC quotes approx 1.20, closed form tolerance 1e-4 relative"
+    },
+    "dewpoint_20C_50pct": {
+      "value": 9.2724,
+      "unit": "C",
+      "tolerance_abs": 0.01,
+      "source": "SPEC 1 v1.1 dew point from W: bisection over -60 to +60 C, p_ws(Td)=p_w; tolerance 0.01 C (SPEC v1.1 line 51)"
+    }
+  },
+  "exampleA": {
+    "U_panel": {
+      "value": 0.2219141,
+      "unit": "W/m2K",
+      "tolerance_abs": 0.00002,
+      "source": "SPEC 2.1 U = 1/(1/h_in + t/k + 1/h_out), t=0.100, k=0.023, h_in=8.7, h_out=23; closed form, 1e-4 relative"
+    },
+    "A_walls_incl_door": {
+      "value": 120,
+      "unit": "m2",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.2 v1.1 gross walls 2(L+W)H = 120 m2; net wall + door = 117.48 + 2.52 = 120 m2 when U_door = U_wall (exact)"
+    },
+    "A_walls_net": {
+      "value": 117.48,
+      "unit": "m2",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.2 v1.1 net wall area = gross 120 m2 minus door 2.1 x 1.2 = 2.52 m2 (exact)"
+    },
+    "A_door": {
+      "value": 2.52,
+      "unit": "m2",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.2 v1.1 door surface, 2.1 x 1.2 m (exact)"
+    },
+    "Q_walls_net": {
+      "value": 1.173171,
+      "unit": "kW",
+      "tolerance_abs": 0.00012,
+      "source": "SPEC 2.2 v1.1 U_panel x 117.48 m2 x (T_out - T_room)/1000, dT = 45 K; closed form 1e-4 relative"
+    },
+    "Q_door": {
+      "value": 0.025165,
+      "unit": "kW",
+      "tolerance_abs": 0.000003,
+      "source": "SPEC 2.2 v1.1 U_door (= U_panel placeholder) x 2.52 m2 x 45 K / 1000; closed form 1e-4 relative"
+    },
+    "Q_trans_walls": {
+      "value": 1.198336,
+      "unit": "kW",
+      "tolerance_abs": 0.00012,
+      "source": "SPEC 2.2 v1.1 walls plus door = Q_walls_net + Q_door; closed form 1e-4 relative"
+    },
+    "Q_trans_ceiling": {
+      "value": 0.998614,
+      "unit": "kW",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 2.2 U_panel x 100 m2 x (T_out - T_room)/1000, dT = 45 K; closed form 1e-4 relative"
+    },
+    "U_floor_input": {
+      "value": 0.2219,
+      "unit": "W/m2K",
+      "tolerance_abs": 0.0,
+      "source": "SPEC 2.7 v1.1 example input U_floor = 0.2219 (placeholder = U_panel rounded to 4 dp); exact input, not a result"
+    },
+    "Q_trans_floor": {
+      "value": 0.8876,
+      "unit": "kW",
+      "tolerance_abs": 0.00005,
+      "source": "SPEC 2.2 v1.1 U_floor x 100 m2 x (T_ground - T_room)/1000, U_floor = 0.2219, dT = 40 K; floor always included in v1.1. Tolerance 1e-4 relative"
+    },
+    "Q_trans": {
+      "value": 3.08455,
+      "unit": "kW",
+      "tolerance_abs": 0.0003,
+      "source": "SPEC 2.2 v1.1 sum of walls (with door), ceiling and floor; closed form 1e-4 relative"
+    },
+    "V_room": {
+      "value": 300,
+      "unit": "m3",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.3 V = L W H (exact)"
+    },
+    "V_dot_inf": {
+      "value": 25,
+      "unit": "m3/h",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.3 v1.1 V_dot_inf = N_day V / 24 = 2 x 300 / 24 (exact); renamed from mdot in v1.1"
+    },
+    "h_out_25C_50pct": {
+      "value": 50.3220,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 1 enthalpy at 25 C, 50 % RH, P=101325; closed form 1e-4 relative"
+    },
+    "h_in_m20C_85pct": {
+      "value": -18.7915,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.002,
+      "source": "SPEC 1 enthalpy at -20 C, 85 % RH over ice; closed form 1e-4 relative"
+    },
+    "rho_in_m20C": {
+      "value": 1.393962,
+      "unit": "kg/m3",
+      "tolerance_abs": 0.00014,
+      "source": "SPEC 1 moist density at -20 C, 85 % RH over ice; closed form 1e-4 relative"
+    },
+    "Q_inf": {
+      "value": 0.669038,
+      "unit": "kW",
+      "tolerance_abs": 0.00007,
+      "source": "SPEC 2.3 v1.1 Q_inf = V_dot_inf rho_in (h_out - h_in)/3600; closed form 1e-4 relative"
+    },
+    "q_product": {
+      "value": 305.8,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 2.4 v1.1 branch 1 (T_in > T_fp > T_room): cp_above (T_in - T_fp) + L_f + cp_below (T_fp - T_room) = 3.6 x 6 + 250 + 1.8 x 19 (exact)"
+    },
+    "Q_prod": {
+      "value": 3.539352,
+      "unit": "kW",
+      "tolerance_abs": 0.0004,
+      "source": "SPEC 2.4 m_day q/(t_h 3600) = 1000 x 305.8/(24 x 3600); closed form 1e-4 relative"
+    },
+    "Q_fan": {
+      "value": 1.5,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.5 N_fan P_fan duty = 2 x 0.75 x 1 (exact)"
+    },
+    "Q_light": {
+      "value": 0.5,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.5 P_light A_floor/1000 = 5 x 100/1000 (exact)"
+    },
+    "Q_ppl": {
+      "value": 0.05,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.5 N_ppl q_ppl t_ppl_h/24 = 2 x 0.3 x 2/24 (exact)"
+    },
+    "Q_def": {
+      "value": 0,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.5 E_def = 0 (input); triggers the v1.1 'no defrost load entered' warning, expected for this example"
+    },
+    "Q_sub": {
+      "value": 9.34294,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 2.6 sum of Q_trans, Q_inf, Q_prod, Q_fan, Q_light, Q_ppl, Q_def; closed form 1e-4 relative"
+    },
+    "Q_design": {
+      "value": 10.277234,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 2.6 Q_sub (1 + SF), SF = 0.10; closed form 1e-4 relative"
+    },
+    "Q0": {
+      "value": 15.415852,
+      "unit": "kW",
+      "tolerance_abs": 0.0016,
+      "source": "SPEC 2.6 Q_design 24/t_run, t_run = 16; closed form 1e-4 relative. P_elec is NOT computed in Example A (v1.1: COP_est has no default)"
+    },
+    "Q_trans_share": {
+      "value": 0.330148,
+      "unit": "-",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 2.6 warning test Q_trans/Q_sub (below 60 % threshold, no warning)"
+    }
+  },
+  "exampleB": {
+    "Q_env": {
+      "value": 2.238,
+      "unit": "kW",
+      "tolerance_abs": 0.0002,
+      "source": "SPEC 3 Q_env = sum U A (T_ext - T_i)/1000: walls 0.45x60x16, roof 0.35x100x26, glazing 2.8x20x16; closed form"
+    },
+    "rho_i_24C_50pct": {
+      "value": 1.181328,
+      "unit": "kg/m3",
+      "tolerance_abs": 0.00012,
+      "source": "SPEC 1 moist density at 24 C, 50 % RH; closed form 1e-4 relative"
+    },
+    "h_i_24C_50pct": {
+      "value": 47.81465,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 1 enthalpy at 24 C, 50 % RH; closed form 1e-4 relative"
+    },
+    "h_o_40C_35pct": {
+      "value": 82.16065,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.008,
+      "source": "SPEC 1 enthalpy at 40 C, 35 % RH; closed form 1e-4 relative"
+    },
+    "Q_oa": {
+      "value": 8.114778,
+      "unit": "kW",
+      "tolerance_abs": 0.0008,
+      "source": "SPEC 3 Q_oa = rho_i V_oa (h_o - h_i), V_oa = 0.2 m3/s; closed form 1e-4 relative"
+    },
+    "Q_oa_s": {
+      "value": 3.80293,
+      "unit": "kW",
+      "tolerance_abs": 0.0004,
+      "source": "SPEC 3 Q_oa_s = rho_i V_oa 1.006 (T_o - T_i); v1.1 text says approx 3.83, which is wrong: the formula gives 3.80 (review SPEC v1.1 section)"
+    },
+    "Q_oa_l": {
+      "value": 4.311848,
+      "unit": "kW",
+      "tolerance_abs": 0.0004,
+      "source": "SPEC 3 Q_oa_l = Q_oa - Q_oa_s; closed form 1e-4 relative"
+    },
+    "Q_int_s": {
+      "value": 3.4,
+      "unit": "kW",
+      "tolerance_abs": 0.0004,
+      "source": "SPEC 3 internal sensible: people 10 x 0.07 = 0.70, lights 12 W/m2 x 100 m2 = 1.20, equipment 1.50 (exact)"
+    },
+    "Q_int_l": {
+      "value": 0.5,
+      "unit": "kW",
+      "tolerance_abs": 0.00005,
+      "source": "SPEC 3 internal latent: people 10 x 0.05 (exact)"
+    },
+    "Q_solar": {
+      "value": 3,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 3.1 solar gain input 3.0 kW (exact input)"
+    },
+    "Q_room_s": {
+      "value": 8.638,
+      "unit": "kW",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 3 v1.1 Q_room_s = Q_env_s + Q_solar + Q_int_s = 2.238 + 3.0 + 3.4 (exact)"
+    },
+    "Q_s": {
+      "value": 12.440930,
+      "unit": "kW",
+      "tolerance_abs": 0.0013,
+      "source": "SPEC 3 v1.1 Q_s = Q_env_s + Q_solar + Q_oa_s + Q_int_s = 2.238 + 3.0 + 3.80293 + 3.4; reported value, closed form 1e-4 relative"
+    },
+    "Q_s_without_solar_check": {
+      "value": 9.440930,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 3.1 v1.1 literal check reading without solar (9.44 kW); not a reported output"
+    },
+    "Q_coil_s": {
+      "value": 12.440930,
+      "unit": "kW",
+      "tolerance_abs": 0.0013,
+      "source": "SPEC 3 v1.1 Q_coil_s = Q_oa_s + Q_room_s; equals Q_s by construction; closed form"
+    },
+    "Q_l": {
+      "value": 4.811848,
+      "unit": "kW",
+      "tolerance_abs": 0.0005,
+      "source": "SPEC 3 v1.1 Q_l = Q_oa_l + Q_int_l; closed form 1e-4 relative"
+    },
+    "Q_total": {
+      "value": 17.252778,
+      "unit": "kW",
+      "tolerance_abs": 0.0018,
+      "source": "SPEC 3 Q_total = Q_s + Q_l; closed form 1e-4 relative"
+    },
+    "SHR": {
+      "value": 0.721097,
+      "unit": "-",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 3 SHR = Q_s / Q_total; closed form. Inside the 0.5 to 0.95 band, no warning"
+    },
+    "Q_total_design": {
+      "value": 18.978055,
+      "unit": "kW",
+      "tolerance_abs": 0.0019,
+      "source": "SPEC 3 safety factor 0.10 on total: Q_total (1 + 0.10); closed form 1e-4 relative"
+    },
+    "V_sup": {
+      "value": 0.799535,
+      "unit": "m3/s",
+      "tolerance_abs": 0.00008,
+      "source": "SPEC 3 v1.1 V_sup = Q_room_s (1 + SF)/(rho 1.006 dT_s), dT_s = 10 K, SF = 0.10, rho = rho_i; closed form 1e-4 relative"
+    },
+    "V_dot_oa": {
+      "value": 0.2,
+      "unit": "m3/s",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 3.1 outdoor air input (exact); below V_sup, so the V_oa > V_sup warning does not fire"
+    },
+    "V_room": {
+      "value": 300,
+      "unit": "m3",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 3.1 v1.1 room height 3.0 m x floor 100 m2 (exact)"
+    },
+    "ACH": {
+      "value": 9.594421,
+      "unit": "1/h",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 3 ACH = V_sup 3600 / V_room = 0.799535 x 3600 / 300; closed form 1e-4 relative"
+    }
+  },
+  "exampleC": {
+    "ACH": {
+      "value": 36,
+      "unit": "1/h",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 3.2 ACH = 3600 x 0.5/50 (exact)"
+    },
+    "t_rec_h": {
+      "value": 0.1279214,
+      "unit": "h",
+      "tolerance_abs": 0.00001,
+      "source": "SPEC 3.2 t_rec = ln(100)/ACH; SPEC quotes 0.128 h, closed form tolerance 1e-4 relative"
+    },
+    "t_rec_min": {
+      "value": 7.675284,
+      "unit": "min",
+      "tolerance_abs": 0.0005,
+      "source": "SPEC 3.2 t_rec x 60; SPEC quotes 7.7 min, closed form tolerance"
+    }
+  },
+  "exampleD": {
+    "P_total": {
+      "value": 26.242967,
+      "unit": "kW",
+      "tolerance_abs": 0.0026,
+      "source": "SPEC 4.1 sum of P_dem (P_in = kW_out qty/eta, DF applied); closed form 1e-4 relative"
+    },
+    "Q_total": {
+      "value": 13.761379,
+      "unit": "kvar",
+      "tolerance_abs": 0.0014,
+      "source": "SPEC 4.1 sum of P_dem tan(acos PF); closed form 1e-4 relative"
+    },
+    "S_total": {
+      "value": 29632.227,
+      "unit": "VA",
+      "tolerance_abs": 3,
+      "source": "SPEC 4.1 sqrt(P_total^2 + Q_total^2) in VA (29.632 kVA); closed form 1e-4 relative. v1.1 requires VA for the current formula"
+    },
+    "PF_total": {
+      "value": 0.885622,
+      "unit": "-",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 4.1 P_total/S_total; closed form. Below 0.9, so the low-PF warning in 4.1 fires"
+    },
+    "S_req": {
+      "value": 37.040283,
+      "unit": "kVA",
+      "tolerance_abs": 0.0038,
+      "source": "SPEC 4.2 S_total/LF, LF = 0.80; closed form 1e-4 relative"
+    },
+    "transformer_rating": {
+      "value": 50,
+      "unit": "kVA",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 4.2 v1.1 smallest listed rating >= S_req (list now includes 200, 315, 500); 50 kVA (exact)"
+    },
+    "transformer_loading": {
+      "value": 0.592645,
+      "unit": "-",
+      "tolerance_abs": 0.00006,
+      "source": "SPEC 4.2 S_total/rating (50 kVA); closed form 1e-4 relative"
+    },
+    "I_load": {
+      "value": 42.770436,
+      "unit": "A",
+      "tolerance_abs": 0.0043,
+      "source": "SPEC 4.2 v1.1 I = S_VA/(sqrt(3) V_LL) with S_VA = 29632.227 VA, V_LL = 400 V; closed form 1e-4 relative"
+    },
+    "I_transformer_rated": {
+      "value": 72.168784,
+      "unit": "A",
+      "tolerance_abs": 0.0072,
+      "source": "SPEC 4.2 v1.1 I = 50000 VA/(sqrt(3) x 400 V) at the 50 kVA rating (alternate reading, not the cable current); closed form 1e-4 relative"
+    },
+    "dV": {
+      "value": 2.844479,
+      "unit": "V",
+      "tolerance_abs": 0.00029,
+      "source": "SPEC 4.3 sqrt(3) I L (R cos phi + X sin phi), I = I_load, phi from PF_total, L = 0.080 km, R = 0.5, X = 0.08 ohm/km; closed form 1e-4 relative"
+    },
+    "dV_pct": {
+      "value": 0.71112,
+      "unit": "%",
+      "tolerance_abs": 0.00007,
+      "source": "SPEC 4.3 dV/V_LL x 100; closed form 1e-4 relative. Below the 3 % branch-limit check"
+    },
+    "Q_c": {
+      "value": 5.135733,
+      "unit": "kvar",
+      "tolerance_abs": 0.0005,
+      "source": "SPEC 4.4 P (tan phi1 - tan phi2), PF1 = PF_total, PF2 = 0.95; closed form 1e-4 relative"
+    },
+    "I_load_after_correction_alt": {
+      "value": 39.872063,
+      "unit": "A",
+      "tolerance_abs": 0.004,
+      "source": "Alternate reading: current at S = P/0.95 after correction, VA basis; closed form 1e-4 relative"
+    },
+    "dV_pct_after_correction_alt": {
+      "value": 0.690577,
+      "unit": "%",
+      "tolerance_abs": 0.00007,
+      "source": "Alternate reading: SPEC 4.3 with I after correction and phi from PF 0.95; closed form 1e-4 relative"
+    }
+  },
+  "exampleE": {
+    "T_ss": {
+      "value": 25.333333,
+      "unit": "C",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 5.1 T_ss = T_out - (Q_cool_max - Q_gain)/UA = 32 - 4/0.6; tolerance = SPEC +-0.05 K band"
+    },
+    "T_at_3h": {
+      "value": 25.333333,
+      "unit": "C",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 5.1 settled value at 3 h; tolerance = SPEC +-0.05 K band"
+    },
+    "Q_cool_first_step": {
+      "value": 10,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 5.1 v1.1: PI demand 3 x (28-22) = 18 kW clamped to Q_cool_max = 10 kW, so Q_cool = 10 kW from t = 0"
+    },
+    "Q_cool_ss": {
+      "value": 10,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 5.1 saturated value Q_cool_max; exact clamp"
+    },
+    "t_enter_band_s": {
+      "value": 397.7,
+      "unit": "s",
+      "tolerance_abs": 5,
+      "source": "Analytic: T = T_ss + 2.667 exp(-t/tau), tau = C/UA = 100 s, band 0.05 K gives t = 100 ln(53.3). Euler dt=1 s simulation gives 396 s; tolerance 5 s"
+    }
+  },
+  "exampleE2": {
+    "T_ss": {
+      "value": 24.222222,
+      "unit": "C",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 5.1b v1.1 P-only T_ss = (Q_gain + UA T_out + Kp T_sp)/(UA + Kp) = (2 + 19.2 + 66)/3.6; tolerance = SPEC +-0.05 K band"
+    },
+    "Q_cool_ss": {
+      "value": 6.666667,
+      "unit": "kW",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 5.1b v1.1 steady Q_cool = Kp (T_ss - T_sp) = 3 x 2.2222; SPEC quotes 6.67, tolerance = half of last quoted digit. Energy balance check: 2 - 0.6 (T_ss - 32) = 6.6667"
+    },
+    "t_enter_band_s": {
+      "value": 72.1,
+      "unit": "s",
+      "tolerance_abs": 3,
+      "source": "Analytic: P-only time constant C/(Kp+UA) = 16.67 s, T = T_ss + 3.778 exp(-t/tau), band 0.05 K gives t = tau ln(75.6). Euler dt=1 s simulation enters the band at 71 s; tolerance 3 s. Not a SPEC number"
+    }
+  },
+  "exampleF": {
+    "T_ss": {
+      "value": 22,
+      "unit": "C",
+      "tolerance_abs": 0.05,
+      "source": "SPEC 5.2 integral action drives T to T_sp; tolerance = SPEC +-0.05 K band"
+    },
+    "Q_cool_ss": {
+      "value": 8,
+      "unit": "kW",
+      "tolerance_abs": 0.03,
+      "source": "SPEC 5.2 Q_gain + UA (T_out - T_sp) = 2 + 0.6 x 10; tolerance = UA x 0.05 K band = 0.03 kW"
+    },
+    "t_enter_band_s": {
+      "value": 596,
+      "unit": "s",
+      "tolerance_abs": 20,
+      "source": "Euler dt=1 s simulation of SPEC 5 v1.1 equations (PI, Kp=3, Ki=0.02, C=60, UA=0.6, V_dot_vent=0); tolerance is a numerical allowance, derived not from SPEC"
+    },
+    "Q_cool_first_step": {
+      "value": 18,
+      "unit": "kW",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 5 PI output 3 x (28-22) = 18 kW, below Q_cool_max = 20 kW, so no saturation (exact)"
+    }
+  },
+  "exampleG": {
+    "sheet_width_mm": {
+      "value": 420,
+      "unit": "mm",
+      "tolerance_abs": 0.5,
+      "source": "SPEC 8.1 A3 landscape sheet width (SPEC states 420 x 297 mm)"
+    },
+    "sheet_height_mm": {
+      "value": 297,
+      "unit": "mm",
+      "tolerance_abs": 0.5,
+      "source": "SPEC 8.1 A3 landscape sheet height (SPEC states 420 x 297 mm)"
+    },
+    "sheet_width_pt": {
+      "value": 1190.5512,
+      "unit": "pt",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 8 MediaBox: 420 mm x 72/25.4 pt/mm; closed form"
+    },
+    "sheet_height_pt": {
+      "value": 841.8898,
+      "unit": "pt",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 8 MediaBox: 297 mm x 72/25.4 pt/mm; closed form"
+    },
+    "wall_10000mm_at_1to50_mm": {
+      "value": 200,
+      "unit": "mm",
+      "tolerance_abs": 0.001,
+      "source": "SPEC 8 drawn length = L_mm/n = 10000/50 (exact)"
+    },
+    "wall_10000mm_at_1to50_pt": {
+      "value": 566.9291,
+      "unit": "pt",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 8.1 200 mm x 72/25.4; SPEC quotes 566.93 pt, tolerance = half of last quoted digit (0.005 pt)"
+    },
+    "line_100mm_at_1to1_pt": {
+      "value": 283.4646,
+      "unit": "pt",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 8 check 100 mm x 72/25.4; SPEC quotes 283.46 pt, tolerance = half of last quoted digit"
+    },
+    "line_100mm_at_1to50_pt": {
+      "value": 5.6693,
+      "unit": "pt",
+      "tolerance_abs": 0.005,
+      "source": "SPEC 8 check 100/50 mm x 72/25.4; SPEC quotes 5.67 pt, tolerance = half of last quoted digit"
+    }
+  },
+  "productLoad": {
+    "q_branch2": {
+      "value": 27,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 2.4 v1.1 branch 2 (T_in <= T_fp, T_room < T_fp): q = cp_below (T_in - T_room) = 1.8 x (-5 - (-20)) = 27.0 (exact). Inputs T_in = -5 C, T_room = -20 C, T_fp = -1 C"
+    },
+    "Q_prod_branch2": {
+      "value": 0.3125,
+      "unit": "kW",
+      "tolerance_abs": 0.00003,
+      "source": "SPEC 2.4 Q_prod = m_day q/(t_h 3600) = 1000 x 27.0/(24 x 3600) = 0.3125 kW. Wrong cp_above would give 0.625 kW (SPEC v1.0 error)"
+    },
+    "q_branch3": {
+      "value": 28.8,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.0001,
+      "source": "SPEC 2.4 v1.1 branch 3 (T_room >= T_fp): q = cp_above (T_in - T_room) = 3.6 x (10 - 2) = 28.8 (exact). Inputs T_in = 10 C, T_room = 2 C, T_fp = -1 C"
+    },
+    "Q_prod_branch3": {
+      "value": 0.333333,
+      "unit": "kW",
+      "tolerance_abs": 0.00004,
+      "source": "SPEC 2.4 Q_prod = 1000 x 28.8/(24 x 3600) = 0.33333 kW. Wrong cp_below would give 0.16667 kW (SPEC v1.0 error)"
+    },
+    "q_clamp_T_in_below_T_room": {
+      "value": 0,
+      "unit": "kJ/kg",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.4 v1.1 clamp: T_in = -25 C < T_room = -20 C. Raw branch 2 gives 1.8 x (-5) = -9.0; clamp sets q = 0 and warns 'product colder than room: check T_in'"
+    },
+    "Q_prod_clamp": {
+      "value": 0,
+      "unit": "kW",
+      "tolerance_abs": 0.000001,
+      "source": "SPEC 2.4 v1.1 clamp output, Q_prod = 0 for the same inputs (m_day 1000, t_h 24)"
+    }
+  }
+}

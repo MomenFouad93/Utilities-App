@@ -1,0 +1,15 @@
+/* Calculation sections (psychrometrics, cold room, HVAC). Owner: calc-thermal.
+ * Shared classes (card, grid, tabs, result-table, steps, alerts) live in app.css.
+ */
+.field-error { display: block; font-size: 12px; color: var(--error); }
+.field-error:empty { display: none; }
+.field.is-invalid .input { border-color: var(--error); background: var(--error-bg); }
+
+.calc-fieldset {
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  padding: 10px 12px 12px; margin: 0 0 14px; min-width: 0; background: var(--surface);
+}
+.calc-fieldset legend { font-weight: 650; font-size: 14px; color: var(--ink-2); padding: 0 6px; }
+.calc-actions { margin-top: 4px; }
+.calc-breakdown th, .calc-breakdown td { white-space: normal; }
+.calc-breakdown td.mono { white-space: nowrap; }

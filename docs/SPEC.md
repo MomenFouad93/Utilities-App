@@ -46,7 +46,7 @@ Enthalpy (kJ/kg dry air):  h = 1.006·T + W·(2501 + 1.86·T)
 
 Moist-air density (kg/m³):  ρ = (P − p_w)/(287.042·T_K) + p_w/(461.495·T_K)
 
-Checks: at 20 °C, 50 % RH, P = 101325 Pa: W ≈ 0.00726 kg/kg, h ≈ 38.5 kJ/kg [v1.1: was 42.9, wrong], ρ ≈ 1.20 kg/m³.
+Checks: at 20 °C, 50 % RH, P = 101325 Pa: W ≈ 0.00726 kg/kg, h ≈ 38.55 kJ/kg [v1.1: was 42.9, wrong], ρ ≈ 1.20 kg/m³.
 
 [v1.1] Dew / frost point from W: bisect over −60 to +60 °C. Use the over-ice branch below 0 °C and state the basis in the output ("dew point" above 0 °C, "frost point" below). Tolerance 0.01 °C. T in K = T °C + 273.15.
 [v1.1] RH basis: below 0 °C, state whether RH is over ice or over water in the output label.
@@ -186,7 +186,7 @@ Outdoor air 0.2 m³/s. People 10. Lights 12 W/m² on floor 100 m². Equipment 1.
 [v1.1] Room height H = 3.0 m, so V_room = 300 m³ (needed for ACH, which was missing in v1.0).
 Roof excess temperature stays +10 K as an example value only. Solar gain 3.0 kW (input).
 ΔT_s = 10 K. SF = 0.10.
-Literal reading for check: Q_env_s = 2.238 kW, Q_oa_s ≈ 3.83 kW, Q_int_s = 3.4 kW. Without solar Q_s ≈ 9.44 kW. With solar Q_s ≈ 12.44 kW (the reported value in v1.1).
+Literal reading for check: Q_env_s = 2.238 kW, Q_oa_s ≈ 3.80 kW (moist-air density at 24 °C, 50 % RH), Q_int_s = 3.4 kW. Without solar Q_s ≈ 9.44 kW. With solar Q_s ≈ 12.44 kW (the reported value in v1.1).
 
 ### 3.2 Cleanroom air-change and recovery (`UA.calc.loads.cleanroom`)
   ACH = 3600·V̇_sup / V_room (V̇_sup in m³/s)

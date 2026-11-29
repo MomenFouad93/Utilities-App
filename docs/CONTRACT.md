@@ -55,7 +55,7 @@ Rules
 - Do not edit a file you do not own. If you need a change in another owner's file, write the
   request in your final report.
 - `index.html` already loads every file listed above. Do not edit it.
-- Test files run with `node --test tests/`. Load engine code through `tests/load-engine.js`
+- Test files run with `node --test tests/*.test.js` (on Node 22 the bare directory form `node --test tests/` fails). Load engine code through `tests/load-engine.js`
   (`const UA = require('./load-engine.js')()`), which evaluates the core and calc files in order.
 
 ## 5. Module ids and order

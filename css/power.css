@@ -1,0 +1,16 @@
+/* Power and controls module styles (calc-power). Shared styles live in css/app.css. */
+.elx-table { min-width: 640px; }
+.elx-table .cell { min-width: 84px; min-height: 36px; padding: 6px 8px; }
+.elx-table .cell-name { min-width: 170px; }
+.elx-steps { margin-top: 10px; }
+.elx-steps > summary { cursor: pointer; font-weight: 600; color: var(--accent); padding: 6px 0; }
+.bms-chart { width: 100%; margin-top: 8px; direction: ltr; }
+.bms-svg { display: block; width: 100%; height: auto; }
+.bms-frame { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1; }
+.bms-title { font-size: 13px; font-weight: 600; fill: var(--ink-2); }
+.bms-tick { font-size: 11px; fill: var(--ink-3); font-family: var(--mono); }
+.bms-line-t { fill: none; stroke: var(--accent); stroke-width: 2; }
+.bms-line-rh { fill: none; stroke: var(--info); stroke-width: 2; }
+.bms-line-qc { fill: none; stroke: #1d4f7a; stroke-width: 2; }
+.bms-line-qh { fill: none; stroke: #b5520f; stroke-width: 2; }
+.bms-sp { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 5 4; }
