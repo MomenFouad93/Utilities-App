@@ -744,3 +744,29 @@ The two majors both affect what a user meets on the first try:
 | 3000 objects | Load 1021 ms; wheel 68 ms to the second frame (empty-drawing baseline 67 ms); pan 50 ms per move; pointer-move handler 1.2 ms (p95 4.6 ms); new circle 332 ms; undo 144 ms; 0 exceptions |
 
 **Not tested:** AutoCAD; real phones and pinch zoom; the real print dialog.
+
+---
+
+## Drawing v1.5 — spot check (57c4296), 2026-11-29
+
+**Code tested:** the tree at v1.5 = 57c4296. I checked it matches the commit (69 files) and that `dist/` matches a fresh build. Input was real CDP mouse and keyboard, on index EN and dist AR at 1366x900. I appended only this note and ran no git commands.
+
+**Verdict: ready.** No defects.
+
+**Unit tests and self-test:**
+- `node --test tests/*.test.js`: 311/311 pass.
+- Self-test (`?selftest=1`): PASSED on index and dist, EN and AR (cad: 390 controls, 363 clicked, 0 failures).
+
+**Nearest snap now depends on grid snap:**
+- **Grid on (defaults):** in LINE, at the empty-drawing zoom (16.1 m wide), a click 100 mm off a long line gives (4000, 3100): on the grid, not on the line, and no "Nearest" label.
+- **Grid off (F9):** the same spot offers "Nearest", and the point lands on the line (y = 3000). Turning F9 back on removes it.
+
+**Other snaps with grid on** (off-grid geometry), each showing its marker and label:
+- Endpoint (1050, 1050), midpoint (2050, 1300), centre (6050, 3050), quadrant (6827, 3050) and intersection (2050, 4550) are exact.
+- Perpendicular (8030, 2500) is exact from a typed base.
+- Tangent lands at (5331, 2755.5), on the circle (r 777.0), with grid on and off.
+
+**Drawing settings palette:**
+- The default-text field is gone.
+- Every control was clicked once, with 0 errors, and each took a new value: grid 100 → 200 (saved to the drawing), polygon sides, offset, fillet radius, both chamfer distances, polar angle, text height, hatch pattern ANSI31 → ANSI37, hatch scale and angle, array fields, wall/door/window sizes.
+- TEXT still asks for the text in place: "AHU-1" typed after a real click, then Enter, places it.
