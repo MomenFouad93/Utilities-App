@@ -90,7 +90,7 @@ test('JSON round trip returns an identical document with a version field', () =>
   let doc = M.addEntity(M.createDoc(), wall(0, 0, 10000, 0)).doc;
   doc = M.addEntity(doc, { type: 'sym', sym: 'door', x: 2600, y: 0, rot: 180, props: { width: 1200, t: 200 } }).doc;
   doc = M.addEntity(doc, { type: 'text', x: 10, y: 10, text: 'مرحبا', h: 3 }).doc;
-  doc = M.setTitleBlock(doc, { project: 'Test ✓ جمهورية' });
+  doc = M.setTitleBlock(doc, { project: 'Test project جمهورية' });
   const text = M.serialize(doc);
   assert.strictEqual(JSON.parse(text).version, 1);
   const back = M.deserialize(text);

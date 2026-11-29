@@ -19,16 +19,17 @@ function contentStream(text) {
   return text.slice(start, end);
 }
 
-// Sum the length of every "m x y" followed by "l x y" pair in the content stream.
+// Length of every segment: "x y m" starts a subpath, "x y l" draws to a point (operands first).
 function segmentLengths(content) {
-  const lines = content.split('\n');
   const lens = [];
   let last = null;
-  for (const ln of lines) {
+  for (const ln of content.split('\n')) {
     const parts = ln.trim().split(/\s+/);
-    if (parts[0] === 'm' && parts.length === 3) last = [Number(parts[1]), Number(parts[2])];
-    else if (parts[0] === 'l' && parts.length === 3 && last) {
-      const p = [Number(parts[1]), Number(parts[2])];
+    if (parts.length !== 3) continue;
+    const op = parts[2];
+    if (op === 'm') last = [Number(parts[0]), Number(parts[1])];
+    else if (op === 'l' && last) {
+      const p = [Number(parts[0]), Number(parts[1])];
       lens.push(Math.hypot(p[0] - last[0], p[1] - last[1]));
       last = p;
     }
@@ -113,7 +114,7 @@ test('circle is four Bezier arcs and polygon fill uses the B operator', () => {
     ]
   });
   const content = contentStream(asText(bytes));
-  assert.strictEqual((content.match(/^c /gm) || []).length, 4);
+  assert.strictEqual(content.split('\n').filter(l => l.trim().split(/\s+/).pop() === 'c').length, 4);
   assert.ok(/^B$/m.test(content));
   assert.strictEqual(bytes.warnings.length, 0);
 });
@@ -142,4 +143,22 @@ test('qpdf --check accepts the file when qpdf is installed', (t) => {
   fs.writeFileSync(file, Buffer.from(UA.pdf.write(sheetWithLine(100))));
   const res = spawnSync('qpdf', ['--check', file], { encoding: 'utf8' });
   assert.strictEqual(res.status, 0, res.stdout + res.stderr);
+});
+
+test('rasteriser accepts the content stream when pdftoppm is installed (no Syntax Error)', (t) => {
+  const probe = spawnSync('pdftoppm', ['-v']);
+  if (probe.error) { t.skip('pdftoppm not installed'); return; }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdfraster-'));
+  const file = path.join(dir, 'sheet.pdf');
+  const items = [
+    { type: 'rect', x: 10, y: 10, w: 50, h: 30, stroke: '#000000', fill: '#eeeeee', width: 0.3 },
+    { type: 'circle', cx: 80, cy: 40, r: 12, stroke: '#123456', fill: null, width: 0.3 },
+    { type: 'polyline', pts: [[10, 60], [90, 60], [90, 80]], stroke: '#000000', width: 0.3, dash: [2, 1] },
+    { type: 'polygon', pts: [[100, 10], [140, 10], [120, 40]], stroke: '#000000', fill: '#ffcc00', width: 0.2 },
+    { type: 'text', x: 10, y: 95, text: 'Rect (test) \\ text', size: 4, align: 'left' }
+  ];
+  fs.writeFileSync(file, Buffer.from(UA.pdf.write({ width: 150, height: 100, title: 't', items })));
+  const res = spawnSync('pdftoppm', ['-r', '20', '-png', file, path.join(dir, 'out')], { encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.stderr);
+  assert.ok(!/Syntax Error/.test(res.stderr), res.stderr);
 });

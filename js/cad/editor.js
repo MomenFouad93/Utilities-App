@@ -37,8 +37,8 @@
   var PAPER = { A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841] };
   var PAPER_IDS = ['A4', 'A3', 'A2', 'A1', 'A0', 'custom'];
   var WALL_T = 200;
-  var TICK = 200;          // dimension tick length, model mm
-  var DIM_OFFSET = 300;    // dimension label offset from the line, model mm
+  var TICK_PAPER = 2.5;     // dimension tick length on paper, mm (scaled by 1:n)
+  var DIM_OFFSET_PAPER = 3.5; // dimension label offset from the line on paper, mm (scaled by 1:n)
   var TEXT_H = 3;          // default text height on paper, mm
   var FRAME_M = 10;        // sheet margin, paper mm
   var TB_W = 170, TB_H = 40; // title block, paper mm
@@ -232,6 +232,7 @@
   function primitives(doc, ent) {
     var out = [];
     var t, L, nx, ny, dx, dy, ux, uy, p, q, i;
+    var n = Math.max(1, num(doc.sheet.scale, 50));
     if (ent.type === 'wall') {
       L = segLen(ent.x1, ent.y1, ent.x2, ent.y2);
       if (L === 0) return out;
@@ -255,11 +256,11 @@
       out.push({ k: 'poly', closed: false, fill: null, w: 0.25, pts: [[ent.x1, ent.y1], [ent.x2, ent.y2]] });
       [[ent.x1, ent.y1], [ent.x2, ent.y2]].forEach(function (pt) {
         out.push({ k: 'poly', closed: false, fill: null, w: 0.35, pts: [
-          [pt[0] - nx * TICK / 2, pt[1] - ny * TICK / 2], [pt[0] + nx * TICK / 2, pt[1] + ny * TICK / 2]
+          [pt[0] - nx * TICK_PAPER * n / 2, pt[1] - ny * TICK_PAPER * n / 2], [pt[0] + nx * TICK_PAPER * n / 2, pt[1] + ny * TICK_PAPER * n / 2]
         ] });
       });
       var mx = (ent.x1 + ent.x2) / 2, my = (ent.y1 + ent.y2) / 2;
-      out.push({ k: 'text', x: mx + nx * DIM_OFFSET, y: my + ny * DIM_OFFSET,
+      out.push({ k: 'text', x: mx + nx * DIM_OFFSET_PAPER * n, y: my + ny * DIM_OFFSET_PAPER * n,
         text: dimensionInfo(ent.x1, ent.y1, ent.x2, ent.y2).text, h: TEXT_H, align: 'center' });
     } else if (ent.type === 'text') {
       out.push({ k: 'text', x: ent.x, y: ent.y, text: String(ent.text), h: num(ent.h, TEXT_H), align: 'left' });

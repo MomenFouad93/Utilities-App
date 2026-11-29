@@ -51,8 +51,8 @@
       { type: 'sym', layer: 'walls', sym: 'door', x: 2600, y: 0, rot: 180, props: { width: 1200, t: 200 } },
       { type: 'sym', layer: 'equipment', sym: 'ahu', x: 6000, y: 4000, rot: 0, props: { w: 2000, d: 1000 } },
       { type: 'sym', layer: 'equipment', sym: 'drain', x: 8000, y: 2000, rot: 0, props: { w: 300, d: 300 } },
-      { type: 'dim', layer: 'dimensions', x1: 0, y1: -800, x2: 10000, y2: -800 },
-      { type: 'dim', layer: 'dimensions', x1: 10800, y1: 0, x2: 10800, y2: 8000 },
+      { type: 'dim', layer: 'dimensions', x1: 10000, y1: -800, x2: 0, y2: -800 },
+      { type: 'dim', layer: 'dimensions', x1: 10800, y1: 8000, x2: 10800, y2: 0 },
       { type: 'text', layer: 'text', x: 500, y: 1200, text: 'COLD ROOM', h: 4 }
     ]
   );

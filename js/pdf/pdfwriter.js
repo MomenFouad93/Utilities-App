@@ -111,12 +111,13 @@
 
   function circlePath(cx, cy, r, warn) {
     var k = r * KAPPA;
+    function n(v) { return fnum(v, warn); }
     return [
-      'm ' + fnum(cx + r, warn) + ' ' + fnum(cy, warn),
-      'c ' + fnum(cx + r, warn) + ' ' + fnum(cy + k, warn) + ' ' + fnum(cx + k, warn) + ' ' + fnum(cy + r, warn) + ' ' + fnum(cx, warn) + ' ' + fnum(cy + r, warn),
-      'c ' + fnum(cx - k, warn) + ' ' + fnum(cy + r, warn) + ' ' + fnum(cx - r, warn) + ' ' + fnum(cy + k, warn) + ' ' + fnum(cx - r, warn) + ' ' + fnum(cy, warn),
-      'c ' + fnum(cx - r, warn) + ' ' + fnum(cy - k, warn) + ' ' + fnum(cx - k, warn) + ' ' + fnum(cy - r, warn) + ' ' + fnum(cx, warn) + ' ' + fnum(cy - r, warn),
-      'c ' + fnum(cx + k, warn) + ' ' + fnum(cy - r, warn) + ' ' + fnum(cx + r, warn) + ' ' + fnum(cy - k, warn) + ' ' + fnum(cx + r, warn) + ' ' + fnum(cy, warn),
+      n(cx + r) + ' ' + n(cy) + ' m',
+      n(cx + r) + ' ' + n(cy + k) + ' ' + n(cx + k) + ' ' + n(cy + r) + ' ' + n(cx) + ' ' + n(cy + r) + ' c',
+      n(cx - k) + ' ' + n(cy + r) + ' ' + n(cx - r) + ' ' + n(cy + k) + ' ' + n(cx - r) + ' ' + n(cy) + ' c',
+      n(cx - r) + ' ' + n(cy - k) + ' ' + n(cx - k) + ' ' + n(cy - r) + ' ' + n(cx) + ' ' + n(cy - r) + ' c',
+      n(cx + k) + ' ' + n(cy - r) + ' ' + n(cx + r) + ' ' + n(cy - k) + ' ' + n(cx + r) + ' ' + n(cy) + ' c',
       'h'
     ];
   }
@@ -142,20 +143,20 @@
     var p = paint(!!fillC, !!strokeC);
     switch (it.type) {
       case 'line':
-        ops.push('m ' + X(it.x1) + ' ' + Y(it.y1), 'l ' + X(it.x2) + ' ' + Y(it.y2), paint(false, !!strokeC));
+        ops.push(X(it.x1) + ' ' + Y(it.y1) + ' m', X(it.x2) + ' ' + Y(it.y2) + ' l', paint(false, !!strokeC));
         break;
       case 'polyline':
       case 'polygon':
         pts = it.pts || [];
         if (pts.length < 2) break;
-        ops.push('m ' + X(pts[0][0]) + ' ' + Y(pts[0][1]));
-        for (i = 1; i < pts.length; i++) ops.push('l ' + X(pts[i][0]) + ' ' + Y(pts[i][1]));
+        ops.push(X(pts[0][0]) + ' ' + Y(pts[0][1]) + ' m');
+        for (i = 1; i < pts.length; i++) ops.push(X(pts[i][0]) + ' ' + Y(pts[i][1]) + ' l');
         if (it.type === 'polygon' || it.closed) ops.push('h');
         ops.push(p);
         break;
       case 'rect':
-        ops.push('re ' + X(it.x) + ' ' + Y(Number(it.y) + Number(it.h)) + ' ' +
-          fnum(pt(Number(it.w)), warn) + ' ' + fnum(pt(Number(it.h)), warn), p);
+        ops.push(X(it.x) + ' ' + Y(Number(it.y) + Number(it.h)) + ' ' +
+          fnum(pt(Number(it.w)), warn) + ' ' + fnum(pt(Number(it.h)), warn) + ' re', p);
         break;
       case 'circle':
         path = circlePath(pt(Number(it.cx)), H - pt(Number(it.cy)), pt(Number(it.r)), warn);
