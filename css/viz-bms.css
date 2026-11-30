@@ -1,1 +1,19 @@
-/* bms pictures (v1.6) */
+/* bms pictures (v1.6): HMI schematic, trends, replay controls */
+.viz-bms-panel .viz-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.viz-bms-panel .viz-card-sub, .viz-q-panel .viz-card-sub { font-family: inherit; font-size: 11.5px; line-height: 1.35; }
+.viz-bms-panel .viz-stage.is-plan { cursor: default; }
+.viz-bms-panel .viz-stage { cursor: crosshair; }
+.vbms-controls { display: flex; align-items: center; gap: 10px; margin-top: 8px; direction: ltr; }
+.vbms-play { flex: 0 0 auto; font-size: 14px; }
+.vbms-play:disabled { opacity: .45; cursor: not-allowed; }
+.vbms-range { flex: 1 1 auto; min-width: 0; accent-color: #38bdf8; height: 28px; }
+.vbms-clock { flex: 0 0 auto; font-size: 12px; color: #cfe3ff; white-space: nowrap; }
+.vbms-note { font-size: 12px; margin-top: 6px; color: #fbbf24 !important; }
+.vbms-blink { animation: vbms-blink 1s ease-in-out infinite; }
+@keyframes vbms-blink { 50% { opacity: .05; } }
+@media (prefers-reduced-motion: reduce) { .vbms-blink { animation: none; } }
+@media (max-width: 520px) {
+  .viz-bms-panel .viz-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vbms-clock { font-size: 11px; }
+}
+@media print { .vbms-controls { display: none; } }

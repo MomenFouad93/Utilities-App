@@ -1,6 +1,6 @@
 /* BMS simulation module. Owner: calc-power.
  * Uses UA.calc.bms (SPEC section 5). Form state is kept at module level so a language switch
- * keeps the inputs. The chart is an inline SVG built with createElementNS (no libraries).
+ * keeps the inputs. v1.6: the plant schematic, replay and trend charts are drawn by js/viz/bms.js (UA.viz.bms).
  * Simplified model: moisture is removed or added directly (no coil model); this is not a real control sequence.
  */
 (function () {
@@ -210,7 +210,6 @@
   });
 
   var BMS = function () { return UA.calc.bms; };
-  var NS = 'http://www.w3.org/2000/svg';
 
   // Module-level state: survives language switches and re-mounts.
   var form = null;
@@ -238,59 +237,6 @@
       })));
   }
 
-  // SVG helper: createElementNS, because UA.h would create HTML elements.
-  function sv(tag, attrs, text) {
-    var n = document.createElementNS(NS, tag);
-    Object.keys(attrs || {}).forEach(function (k) { n.setAttribute(k, String(attrs[k])); });
-    if (text !== undefined) n.textContent = text;
-    return n;
-  }
-
-  // Three stacked panels: T with setpoints, RH with setpoint, Q_cool and Q_heat.
-  function chartSvg(tr, p) {
-    var VW = 640, VH = 430, X0 = 64, X1 = 624;
-    var tEnd = tr.t[tr.t.length - 1] || 1;
-    function xOf(t) { return X0 + t / tEnd * (X1 - X0); }
-    var svg = sv('svg', { viewBox: '0 0 ' + VW + ' ' + VH, class: 'bms-svg', role: 'img', 'aria-label': T('bms.chart.label') });
-    var panels = [
-      { title: 'T (°C)', y: 26, h: 110, series: [{ arr: tr.T, cls: 'bms-line-t' }],
-        sp: [{ v: p.T_sp_c, cls: 'bms-sp' }, { v: p.T_sp_h, cls: 'bms-sp' }] },
-      { title: 'RH (%)', y: 168, h: 110, series: [{ arr: tr.RH, cls: 'bms-line-rh' }],
-        sp: [{ v: p.RH_sp, cls: 'bms-sp' }] },
-      { title: 'Q (kW)', y: 310, h: 110, series: [{ arr: tr.Qcool, cls: 'bms-line-qc' }, { arr: tr.Qheat, cls: 'bms-line-qh' }],
-        sp: [] }
-    ];
-    panels.forEach(function (pn) {
-      var all = [];
-      pn.series.forEach(function (s) { all = all.concat(s.arr); });
-      pn.sp.forEach(function (s) { all.push(s.v); });
-      var lo = Math.min.apply(null, all), hi = Math.max.apply(null, all);
-      if (pn.title.indexOf('Q') === 0) { lo = 0; if (!(hi > 0)) hi = 1; }
-      else if (!(hi - lo > 1e-9)) { lo -= 1; hi += 1; }
-      else { var pad = (hi - lo) * 0.08; lo -= pad; hi += pad; }
-      function yOf(v) { return pn.y + pn.h - (v - lo) / (hi - lo) * pn.h; }
-
-      svg.appendChild(sv('text', { x: X0, y: pn.y - 8, class: 'bms-title' }, pn.title));
-      svg.appendChild(sv('rect', { x: X0, y: pn.y, width: X1 - X0, height: pn.h, class: 'bms-frame' }));
-      svg.appendChild(sv('text', { x: X0 - 6, y: pn.y + 10, 'text-anchor': 'end', class: 'bms-tick' }, UA.fmt(hi, 1)));
-      svg.appendChild(sv('text', { x: X0 - 6, y: pn.y + pn.h, 'text-anchor': 'end', class: 'bms-tick' }, UA.fmt(lo, 1)));
-      pn.sp.forEach(function (s) {
-        var y = yOf(s.v).toFixed(1);
-        svg.appendChild(sv('line', { x1: X0, x2: X1, y1: y, y2: y, class: s.cls }));
-      });
-      pn.series.forEach(function (s) {
-        var pts = [];
-        for (var i = 0; i < tr.t.length; i++) {
-          pts.push(xOf(tr.t[i]).toFixed(1) + ',' + yOf(s.arr[i]).toFixed(1));
-        }
-        svg.appendChild(sv('polyline', { points: pts.join(' '), fill: 'none', class: s.cls }));
-      });
-    });
-    svg.appendChild(sv('text', { x: X0, y: VH - 4, class: 'bms-tick' }, '0 h'));
-    svg.appendChild(sv('text', { x: X1, y: VH - 4, 'text-anchor': 'end', class: 'bms-tick' }, UA.fmt(tEnd / 3600, 2) + ' h'));
-    return svg;
-  }
-
   UA.registerModule({
     id: 'bms',
     titleKey: 'bms.title',
@@ -303,14 +249,21 @@
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
 
+      // v1.6: the control display beside the form (above it on a phone)
+      var viz = UA.viz.bms.create(T);
+      var lastSim = null, lastP = null, liveTimer = 0;
+      function liveViz() {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () { viz.update(UA.viz.bms.params(form), lastSim, lastP); }, 120);
+      }
+
       function runSim() {
         resBox.textContent = '';
-        var p = {};
-        FIELDS.forEach(function (f) {
-          if (f.key !== 'duration_h') p[f.key] = UA.num(form[f.key]);
-        });
-        p.duration = UA.num(form.duration_h) * 3600;
+        var p = UA.viz.bms.params(form);
         var sim = BMS().simulate(p);
+        lastSim = sim.ok ? sim : null;
+        lastP = p;
+        viz.update(p, lastSim, p);
         if (!sim.ok) { resBox.appendChild(UA.warnings(messages(sim.errors), 'error')); return; }
 
         var s = sim.summary;
@@ -349,9 +302,6 @@
             { label: T('bms.r.alarmsRH'), value: s.alarm_events_RH, unit: '', digits: 0 },
             { label: T('bms.r.alarmTime'), value: s.alarm_time_s / 3600, unit: 'h', digits: 2 }
           ]),
-          UA.h('h3', null, T('bms.chart.title')),
-          UA.h('p', { class: 'note' }, T('bms.chart.legend')),
-          UA.h('div', { class: 'bms-chart' }, chartSvg(sim.trace, p)),
           stepsDetails(sim.steps)));
 
         UA.storage.set('last.bms', {
@@ -373,7 +323,7 @@
         var key = f.key;
         return UA.field({
           id: 'bms-' + key, label: T('bms.f.' + key), value: form[key], unit: f.unit,
-          onChange: function (n, raw) { form[key] = raw; UA.storage.set('form.bms', form); }
+          onChange: function (n, raw) { form[key] = raw; UA.storage.set('form.bms', form); liveViz(); }
         });
       }
 
@@ -400,12 +350,12 @@
         UA.h('h1', null, T('bms.title')),
         UA.h('p', null, T('bms.intro'))));
       el.appendChild(UA.warnings([T('bms.disclaimer')], 'warn'));
-      el.appendChild(UA.card(T('bms.setup'),
+      el.appendChild(UA.viz.layout(UA.card(T('bms.setup'),
         UA.h('div', { class: 'stack' },
           exSelect,
           groupBlocks,
           UA.h('div', { class: 'row' }, UA.button(T('bms.run'), runSim, 'primary')),
-          UA.h('p', { class: 'note' }, T('bms.hint')))));
+          UA.h('p', { class: 'note' }, T('bms.hint')))), viz.node));
       el.appendChild(resBox);
 
       runSim();

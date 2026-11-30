@@ -1,1 +1,7 @@
-/* qualification pictures (v1.6) */
+/* qualification pictures (v1.6): V-model */
+.viz-q-panel .viz-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.viz-q-panel .viz-stage { cursor: default; }
+.vq-glow { animation: vq-glow 1.8s ease-in-out infinite; }
+@keyframes vq-glow { 50% { stroke-opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .vq-glow { animation: none; } }
+@media (max-width: 520px) { .viz-q-panel .viz-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

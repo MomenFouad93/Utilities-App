@@ -115,7 +115,21 @@
       var form = UA.h('div');
       var out = UA.h('div', { 'aria-live': 'polite' });
 
-      function save() { UA.storage.set(FORM_KEY, st); }
+      function save() { UA.storage.set(FORM_KEY, st); live(); }
+      // v1.6 live drawing: same engine call as Calculate, on every input change (no Calculate press needed)
+      var viz = null, liveTimer = 0;
+      function live() {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () {
+          if (!viz) return;
+          var input = { dryBulb: UA.num(st.dryBulb), rh: UA.num(st.rh), pressure: UA.num(st.pressure) };
+          var res = null;
+          if (isFinite(input.dryBulb) && isFinite(input.rh) && isFinite(input.pressure)) {
+            try { res = UA.calc.psychro.state(input.dryBulb, input.rh, input.pressure); } catch (err) { res = null; }
+          }
+          viz.update(input, res && res.ok ? res : null);
+        }, 80);
+      }
 
       function fieldEl(f) {
         var errEl = UA.h('span', { class: 'field-error', id: 'psy-err-' + f.k, role: 'alert' });
@@ -213,6 +227,7 @@
             save();
             out.innerHTML = '';
             buildForm();
+            live();
             UA.toast(UA.t('examples.loaded'));
           })));
       }
@@ -221,10 +236,11 @@
         UA.h('h1', null, UA.t('psychro.title')),
         UA.h('p', null, UA.t('psychro.intro'))));
       var bar = exampleBar();
-      if (bar) el.appendChild(bar);
       buildForm();
-      el.appendChild(form);
-      el.appendChild(out);
+      // v1.6: the chart beside the form (above it on a phone); it follows the inputs live
+      viz = UA.viz.psychro.create(UA.t);
+      el.appendChild(UA.viz.layout(UA.h('div', null, bar, form, out), viz.node));
+      live();
     }
   });
 })();

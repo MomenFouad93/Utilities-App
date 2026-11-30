@@ -1,7 +1,8 @@
 /* Refrigeration sizing and selection (SPEC section 6, v1.2). Owner: calc-thermal.
  * Attaches to UA.calc.refrig. Pure functions, no DOM.
  *
- * Refrigerant properties are INPUTS. The engine has no built-in refrigerant tables: the engineer
+ * Refrigerant properties are INPUTS. This engine has no built-in refrigerant tables (the saturation-pressure
+ * table used only by the drawing lives in js/calc/refdata.js, sources in docs/refdata-sources.md): the engineer
  * reads q (refrigerating effect) and v_s (suction specific volume) from the tables for the chosen
  * refrigerant and evaporating temperature, and enters them.
  *

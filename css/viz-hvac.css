@@ -1,1 +1,30 @@
-/* hvac pictures (v1.6) */
+/* hvac pictures (v1.6): cards, stacked sensible/latent bars, animated fan and condensate */
+.viz-hv .viz-hv-cards .viz-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.viz-hv .viz-hv-cards .viz-cards:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.viz-hv-html { margin-top: 4px; }
+.viz-hv-split { background: #0f2036; border: 1px solid #1d3a5c; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+.viz-hv-split-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: #cfe3ff; }
+.viz-hv-split-row b { color: #f1f7ff; }
+.viz-hv-track { display: flex; height: 10px; background: #13263d; border-radius: 6px; overflow: hidden; margin-top: 5px; }
+.viz-hv-seg { height: 100%; transition: width .35s ease; }
+.viz-hv-seg.is-s { background: #fb923c; }
+.viz-hv-seg.is-l { background: #38bdf8; }
+.viz-hv-bar { margin-bottom: 10px; }
+.viz-hv-bar.is-neg .viz-hv-seg.is-s { background: #0ea5e9; }
+.viz-hv-bar.is-neg .viz-bar-val { color: #38bdf8; }
+.viz-hv-key { display: flex; gap: 16px; font-size: 12px; color: #b9cde6; margin-top: 4px; }
+.viz-hv-key span { display: inline-flex; align-items: center; gap: 6px; }
+.viz-hv-key i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.viz-hv-key i.is-s { background: #fb923c; }
+.viz-hv-key i.is-l { background: #38bdf8; }
+.viz-hv-spin { animation: viz-hv-spin 1.4s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes viz-hv-spin { to { transform: rotate(360deg); } }
+.viz-hv-drip { animation: viz-hv-drip 1.6s ease-in infinite; }
+@keyframes viz-hv-drip { 0% { transform: translateY(-4px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(6px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .viz-hv-spin, .viz-hv-drip { animation: none; } }
+@media (max-width: 520px) {
+  .viz-hv .viz-hv-cards .viz-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .viz-hv .viz-hv-cards .viz-cards:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .viz-hv-split-row, .viz-hv-key { font-size: 12px; }
+}
+@media print { .viz-hv-split { background: #fff; } .viz-hv-split-row, .viz-hv-split-row b, .viz-hv-key { color: #111; } }

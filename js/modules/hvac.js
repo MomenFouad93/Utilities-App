@@ -290,7 +290,22 @@
       var body = UA.h('div');
       var tabBar = UA.h('div', { class: 'tabs', role: 'tablist' });
 
-      function save() { UA.storage.set(FORM_KEY, st); }
+      function save() { UA.storage.set(FORM_KEY, st); live(); }
+      // v1.6 live drawing: both engine calls (block load and cleanroom), the same as Calculate, on every change
+      var viz = null, liveTimer = 0;
+      function live() {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () {
+          if (!viz) return;
+          var input = {};
+          BLOCK_FIELDS.forEach(function (f) { input[f.k] = UA.num(st[f.k]); });
+          var cInput = { roomVolume: UA.num(st.cleanVolume), supplyFlow: UA.num(st.supplyFlow) };
+          var res = null, cRes = null;
+          try { res = UA.calc.loads.hvac(input); } catch (err) { res = null; }
+          try { cRes = UA.calc.loads.cleanroom(cInput); } catch (err) { cRes = null; }
+          viz.update(input, res && res.ok ? res : null, cInput, cRes && cRes.ok ? cRes : null);
+        }, 80);
+      }
 
       function numField(f) {
         var errEl = UA.h('span', { class: 'field-error', id: 'hv-err-' + f.k, role: 'alert' });
@@ -417,6 +432,7 @@
             save();
             UA.toast(UA.t('examples.loaded'));
             drawBody();
+            live();
           })));
       }
 
@@ -426,7 +442,7 @@
           tabBar.appendChild(UA.h('button', {
             type: 'button', class: 'tab', role: 'tab',
             'aria-selected': tab === t[0] ? 'true' : 'false',
-            onclick: function () { tab = t[0]; drawTabs(); drawBody(); }
+            onclick: function () { tab = t[0]; drawTabs(); drawBody(); if (viz) viz.showMode(tab); }
           }, UA.t(t[1])));
         });
       }
@@ -450,9 +466,12 @@
         UA.h('h1', null, UA.t('hvac.title')),
         UA.h('p', null, UA.t('hvac.intro'))));
       el.appendChild(tabBar);
-      el.appendChild(body);
+      // v1.6: the drawings beside the form (above it on a phone); they follow the inputs live
+      viz = UA.viz.hvac.create(UA.t);
+      el.appendChild(UA.viz.layout(body, viz.node));
       drawTabs();
       drawBody();
+      live();
     }
   });
 })();

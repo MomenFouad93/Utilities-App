@@ -122,14 +122,16 @@
           if (errors.length) { failed++; lines.push('UNCAUGHT ' + m.id + (exId ? ' ' + exId : '') + ': ' + errors.join(' | ')); }
         }
         var text = box.textContent;
-        var raw = (text.match(/\b(?:home|cad|psychro|coldroom|refrig|hvac|electrical|bms|qual|takeoff)\.[a-z][\w.]*[a-zA-Z]\b/g) || [])
+        var raw = (text.match(/\b(?:home|cad|psychro|coldroom|refrig|hvac|electrical|bms|qual|takeoff|viz)\.[a-z][\w.]*[a-zA-Z]\b/g) || [])
           .filter(function (k) { return !/\.(js|json|csv|html|pdf|svg)$/.test(k); });
         if (raw.length) { failed++; lines.push('RAW-KEY ' + m.id + (exId ? ' ' + exId : '') + ': ' + raw.slice(0, 5).join(', ')); }
+        // v1.6: every calculation section must show its drawing (the drawing workspace is its own picture)
+        if (m.id !== 'cad' && !box.querySelector('.viz-panel svg')) { failed++; lines.push('NO-DRAWING ' + m.id + (exId ? ' ' + exId : '')); }
         if (/\bNaN\b|\bundefined\b|Infinity/.test(text)) { failed++; lines.push('BAD-VALUE ' + m.id + (exId ? ' ' + exId : '') + ': NaN/undefined/Infinity shown'); }
       });
       lines.push((failed ? 'FAIL ' : 'OK   ') + m.id + ' runs=' + runs.length + ' controls=' + total + ' clicked=' + clicked + ' failures=' + failed);
     });
-    report.textContent = 'SELFTEST ' + (lines.some(function (l) { return /^(FAIL|MOUNT|CLICK|UNCAUGHT|RAW-KEY|BAD-VALUE|EXAMPLE)/.test(l); }) ? 'FAILED' : 'PASSED') + '\n' + lines.join('\n');
+    report.textContent = 'SELFTEST ' + (lines.some(function (l) { return /^(FAIL|MOUNT|CLICK|UNCAUGHT|RAW-KEY|BAD-VALUE|EXAMPLE|NO-DRAWING)/.test(l); }) ? 'FAILED' : 'PASSED') + '\n' + lines.join('\n');
   }
 
   function init() {

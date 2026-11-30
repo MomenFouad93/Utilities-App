@@ -218,6 +218,13 @@
       var s = state();
       var lang = UA.lang;
       var tableBox = UA.h('div', { class: 'table-wrap' });
+      // v1.6: V-model picture beside the header and design values (above them on a phone)
+      var viz = UA.viz.qualification.create(t);
+      function refreshViz() {
+        var sysDef = nameOf(SYSTEMS, s.type);
+        viz.update(s, TESTS[s.type], BASIS_LABELS[sysDef.basis] || [], UA.storage.get('last.' + sysDef.basis, null),
+          { systemName: lang === 'ar' ? sysDef.ar : sysDef.en });
+      }
 
       function rowsFor() {
         var list = TESTS[s.type][s.phase];
@@ -243,6 +250,7 @@
               s.rows[key] = Object.assign({}, row, patch);
               row = s.rows[key];
               save(s);
+              if (patch.verdict !== undefined) refreshViz();
             }
             var critIn = UA.h('input', { class: 'input', value: row.criterion || '', 'aria-label': t('qual.criterion'),
               oninput: function (e) { upd({ criterion: e.target.value }); } });
@@ -284,7 +292,7 @@
           stored ? lines : null);
       }
 
-      function setField(key, value) { s[key] = value; save(s); }
+      function setField(key, value) { s[key] = value; save(s); refreshViz(); }
 
       var sysSel = UA.select({
         id: 'q-type', label: t('qual.type'), value: s.type,
@@ -305,13 +313,14 @@
         sysSel.querySelector('select').value = s.type;
         phaseSel.querySelector('select').value = s.phase;
         renderTable();
-        root.appendChild(UA.card(null,
+        root.appendChild(UA.viz.layout(UA.h('div', null, UA.card(null,
           UA.h('div', { class: 'grid-2' },
             UA.field({ id: 'q-project', label: t('qual.project'), value: s.project, text: true, onChange: function () {} }),
             UA.field({ id: 'q-system', label: t('qual.system'), value: s.system, text: true, onChange: function () {} }),
             UA.field({ id: 'q-urs', label: t('qual.urs'), value: s.urs, text: true, onChange: function () {} })),
-          UA.h('div', { class: 'grid-2' }, sysSel, phaseSel)));
-        root.appendChild(basisBlock());
+          UA.h('div', { class: 'grid-2' }, sysSel, phaseSel)),
+          basisBlock()), viz.node));
+        refreshViz();
         root.appendChild(UA.card(null, tableBox));
         root.appendChild(UA.h('div', { class: 'row' },
           UA.button(t('qual.csv'), function () { downloadCsv(); }, 'primary'),

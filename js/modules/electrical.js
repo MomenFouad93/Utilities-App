@@ -312,19 +312,26 @@
       var rerender = ctx && typeof ctx.rerender === 'function' ? ctx.rerender : function () {};
       var tbody = UA.h('tbody');
       var resBox = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
+      var viz = null;   // v1.6 drawing; fed from the same engine results as the tables, on every input
+      function toViz(items, res) {
+        if (!viz) return;
+        try {
+          viz.update({ items: items, V_LL: UA.num(form.V_LL), LF: UA.num(form.LF), L_m: UA.num(form.L_m), PF_target: UA.num(form.PF_target) }, res);
+        } catch (e) { /* the drawing never blocks the tables */ }
+      }
 
       function calcAndShow() {
         resBox.textContent = '';
         var items = form.items.map(function (r) {
           return {
             name: r.name, kW_out: UA.num(r.kW_out), eta: UA.num(r.eta),
-            PF: UA.num(r.PF), DF: UA.num(r.DF), qty: UA.num(r.qty)
+            PF: UA.num(r.PF), DF: UA.num(r.DF), qty: UA.num(r.qty), src: r.src || null
           };
         });
         saveForm();
         form.items.forEach(function (r) { if (r._iCell) r._iCell.textContent = '—'; });
         var ls = EL().loadSchedule(items, {});
-        if (!ls.ok) { resBox.appendChild(UA.warnings(messages(ls.errors), 'error')); return; }
+        if (!ls.ok) { resBox.appendChild(UA.warnings(messages(ls.errors), 'error')); toViz(items, null); return; }
         var Vrow = UA.num(form.V_LL);
         ls.rows.forEach(function (row, i) {
           var r = form.items[i];
@@ -349,6 +356,7 @@
 
         var errs = [];
         [tr, vdL, vdC, pfc].forEach(function (x) { if (x && !x.ok) errs = errs.concat(x.errors); });
+        toViz(items, { ls: ls, tr: tr, vd: vdL, pfc: pfc });
         if (errs.length) { resBox.appendChild(UA.warnings(messages(errs), 'error')); return; }
 
         resBox.appendChild(UA.card(T('electrical.totals'),
@@ -488,7 +496,8 @@
         UA.h('h1', null, T('electrical.title')),
         UA.h('p', null, T('electrical.intro'))));
       el.appendChild(UA.warnings([T('electrical.disclaimer')], 'info'));
-      el.appendChild(UA.card(T('electrical.schedule'),
+      var formCol = UA.h('div');
+      formCol.appendChild(UA.card(T('electrical.schedule'),
         UA.h('div', { class: 'stack' },
           exSelect,
           UA.h('div', { class: 'table-wrap' }, table),
@@ -513,7 +522,7 @@
           }, 'ghost')),
           UA.h('p', { class: 'note' }, T('electrical.h.i')),
           UA.h('p', { class: 'note' }, T('electrical.basisNote')))));
-      el.appendChild(UA.card(T('electrical.params'),
+      formCol.appendChild(UA.card(T('electrical.params'),
         UA.h('div', { class: 'grid-2' },
           paramField('V_LL', 'electrical.p.V_LL', 'V'),
           paramField('LF', 'electrical.p.LF', '–', 'electrical.h.LF'),
@@ -521,7 +530,12 @@
           paramField('X_ohm_km', 'electrical.p.X', 'Ω/km'),
           paramField('L_m', 'electrical.p.L', 'm'),
           paramField('PF_target', 'electrical.p.PFt', '–', 'electrical.h.PFt'))));
-      el.appendChild(resBox);
+      formCol.appendChild(resBox);
+      // v1.6: the single-line diagram beside the form (above it on a phone); it follows every edit
+      if (UA.viz && UA.viz.electrical) {
+        viz = UA.viz.electrical.create(T);
+        el.appendChild(UA.viz.layout(formCol, viz.node));
+      } else el.appendChild(formCol);
 
       renderRows();
       calcAndShow();

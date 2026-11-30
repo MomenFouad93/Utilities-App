@@ -7,6 +7,8 @@ Date: 2026-11-29. Source: 33 screenshots of a commercial cold-room design tool, 
 Only calculation methods were taken. No screen layout, labels, wording, brand names, model names, or catalog numbers were copied.
 Where a method needs data (refrigerant tables, pipe tables, manufacturer ratings), the app asks the engineer to enter it. It does not ship that data.
 
+v1.6 update (2026-11-30): the owner asked for the app to look like his references (pictures, not text). Kinds of picture were taken (3D room, plan, circuit diagram, result cards, load bars, P–T chart), drawn in our own composition and style. Nothing was traced or copied. The one shipped data set is a saturation-pressure table for 11 refrigerants, taken from cited published sources and checked against a second source (docs/refdata-sources.md); it is used by the drawing only, not by the selection calculation.
+
 ## Review by feature
 
 Grouped by feature. The screenshots were not mapped one by one, so this table is not per image.
@@ -27,7 +29,7 @@ Grouped by feature. The screenshots were not mapped one by one, so this table is
 | Pipe sizing for liquid and suction lines | Needs standard pipe-sizing tables | Deferred | Needs standard tables |
 | Expansion valve and accessory selection | Brand data | Not copied | Out of scope |
 | PU foam yield and coving quantities | Manufacturer data | Deferred | Needs manufacturer data |
-| Refrigeration circuit diagram | Drawing work | Deferred | Candidate for symbols in the drawing section |
+| Refrigeration circuit diagram | Drawing work | Added in v1.6 | Refrigeration drawing, Circuit tab |
 | Heat pump mode, COP and Carnot share, daily energy | Qh = Q0 + P; COP_h; Carnot from T0 and Tk | Added in v1.3 | `refrig.heatPump`, Refrigeration section 3 |
 | Cold-room equipment in the electrical load schedule | Compressor, fans, lights, defrost as rows; per-item current | Added in v1.3 | Electrical "Import" button |
 | Brand, model and refrigerant catalog content | Product data | Not copied | The app imports a user catalog. The built-in sample is fictional. |

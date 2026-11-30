@@ -3,7 +3,7 @@
 .viz-layout .viz-col-viz { order: -1; }            /* phone: the drawing first */
 @media (min-width: 1000px) {
   .viz-layout { grid-template-columns: minmax(0, 1fr) minmax(420px, 48%); align-items: start; }
-  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
+  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 114px; max-height: calc(100vh - 122px); overflow-y: auto; }
 }
 .main:has(.viz-layout) { max-width: 1480px; }
 

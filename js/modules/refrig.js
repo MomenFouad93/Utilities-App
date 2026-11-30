@@ -32,7 +32,7 @@
   UA.addStrings('ar', {
     'refrig.title': 'التبريد: اختيار الضاغط والمبخر والمكثف والتدقيق',
     'refrig.nav': 'التبريد والمضخة الحرارية',
-    'refrig.intro': 'خواص الفريون (q, v_s) وكتالوج الضواغط تُدخلها أنت من جداولك ومن بيانات المصنّع. التطبيق لا يحمل أي بيانات مصنّع.',
+    'refrig.intro': 'خواص الفريون (q, v_s) وكتالوج الضواغط تُدخلها أنت من جداولك ومن بيانات المصنّع. التطبيق لا يحمل كتالوجات مصنّعين؛ جدول ضغوط التشبع في الرسم فقط منقول من مصادر منشورة موثّقة (للعرض والمراجعة، لا يدخل في حساب الاختيار).',
     'refrig.example': 'مثال محمّل',
     'refrig.exPick': 'اختر مثالاً',
     'refrig.sec.sel': '1. الضاغط: الحجم المسوح والاختيار من الكتالوج',
@@ -155,7 +155,7 @@
   UA.addStrings('en', {
     'refrig.title': 'Refrigeration: compressor selection, coils, audit',
     'refrig.nav': 'Refrigeration',
-    'refrig.intro': 'Refrigerant properties (q, v_s) and catalog rows are entered by you from your tables and manufacturer data. The app ships no manufacturer data.',
+    'refrig.intro': 'Refrigerant properties (q, v_s) and catalog rows are entered by you from your tables and manufacturer data. The app ships no manufacturer catalogs; only the saturation-pressure table in the drawing comes from cited published sources (for display and checking, not used in the selection calculation).',
     'refrig.example': 'Loaded example',
     'refrig.exPick': 'Pick an example',
     'refrig.sec.sel': '1. Compressor: swept volume and catalog selection',
@@ -381,7 +381,21 @@
       st = Object.assign(defaults(), st);
       var last = { sel: null, swept: null, evap: null, cond: null, audit: null, hp: null };
 
-      function save() { UA.storage.set(FORM_KEY, st); }
+      function save() { UA.storage.set(FORM_KEY, st); live(); }
+      // v1.6: the drawing beside the form (above it on a phone). It follows the inputs live through
+      // UA.viz.refrig.compute(st), the same engine calls as the tables; nothing is written to last/publish.
+      var viz = UA.viz && UA.viz.refrig ? UA.viz.refrig.create(UA.t) : null;
+      var formBox = UA.h('div');
+      var liveTimer = 0;
+      function live() {
+        if (!viz) return;
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () {
+          var c = null;
+          try { c = UA.viz.refrig.compute(st); } catch (err) { c = null; }
+          if (c) viz.update(c.input, c.res);
+        }, 120);
+      }
       function resetLast() { last = { sel: null, swept: null, evap: null, cond: null, audit: null, hp: null }; }
 
       // Results other sections read (qualification basis, electrical import). CONTRACT section 3.
@@ -542,7 +556,7 @@
       }
 
       function build() {
-        el.innerHTML = '';
+        formBox.innerHTML = '';
         var selOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
         var coilOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
         var auditOut = UA.h('div', { class: 'stack', 'aria-live': 'polite' });
@@ -579,9 +593,6 @@
           UA.download('refrigeration-results.csv', csvOf(st, last), 'text/csv;charset=utf-8');
         }, 'ghost');
 
-        el.appendChild(UA.h('div', { class: 'page-head' },
-          UA.h('h1', null, T('refrig.title')),
-          UA.h('p', null, T('refrig.intro'))));
         var fromColdBtn = UA.button(T('refrig.btn.fromCold'), function () {
           var lc = UA.storage.get('last.coldroom', null);
           var q = lc && lc.values ? lc.values.Q0 : null;
@@ -589,9 +600,9 @@
           st.Q0 = Math.round(q * 1000) / 1000; save(); build();
           UA.toast(T('refrig.fromCold.ok', { q: UA.fmt(st.Q0, 2) }));
         }, 'ghost');
-        el.appendChild(UA.card(T('refrig.example'), exSel));
+        formBox.appendChild(UA.card(T('refrig.example'), exSel));
 
-        el.appendChild(UA.card(T('refrig.sec.sel'),
+        formBox.appendChild(UA.card(T('refrig.sec.sel'),
           UA.h('div', { class: 'grid-2' }, numField('Q0', 'kW'), numField('maxCover', '%')),
           UA.h('div', { class: 'row' }, fromColdBtn), fromColdMsg,
           UA.h('div', { class: 'grid-2' }, textField('refrigerant'), textField('voltage')),
@@ -609,7 +620,7 @@
             sampleBtn, csvBtn),
           selOut));
 
-        el.appendChild(UA.card(T('refrig.sec.coil'),
+        formBox.appendChild(UA.card(T('refrig.sec.coil'),
           UA.h('div', { class: 'grid-2' }, numField('coilK', 'W/m²K'), numField('coilDT', 'K')),
           UA.h('div', { class: 'grid-2' }, numField('coilDTair', 'K'), numField('roomVol', 'm³')),
           UA.h('div', { class: 'grid-2' }, numField('Pelec', 'kW'), numField('condK', 'W/m²K')),
@@ -618,14 +629,14 @@
           UA.button(T('refrig.btn.coil'), function () { runCoil(coilOut); }, 'primary'),
           coilOut));
 
-        el.appendChild(UA.card(T('refrig.sec.hp'),
+        formBox.appendChild(UA.card(T('refrig.sec.hp'),
           UA.h('p', { class: 'muted' }, T('refrig.hp.intro')),
           UA.h('div', { class: 'grid-2' }, numField('hpT0', '°C'), numField('hpTk', '°C')),
           UA.h('div', { class: 'grid-2' }, numField('hpHours', 'h/day')),
           UA.button(T('refrig.btn.hp'), function () { runHp(hpOut); }, 'primary'),
           hpOut));
 
-        el.appendChild(UA.card(T('refrig.sec.audit'),
+        formBox.appendChild(UA.card(T('refrig.sec.audit'),
           UA.h('div', { class: 'grid-2' }, numField('T0', '°C'), numField('Tk', '°C')),
           UA.h('div', { class: 'grid-2' }, numField('Ts', '°C'), numField('Tl', '°C')),
           UA.h('div', { class: 'grid-2' }, numField('shMin', 'K'), numField('shMax', 'K')),
@@ -633,7 +644,7 @@
           UA.button(T('refrig.btn.audit'), function () { runAudit(auditOut); }, 'primary'),
           auditOut));
 
-        el.appendChild(UA.card(T('refrig.sec.report'),
+        formBox.appendChild(UA.card(T('refrig.sec.report'),
           textField('proj_company'), textField('proj_name'), textField('proj_site'),
           textField('proj_eng'), textField('proj_sup'),
           UA.h('label', { class: 'field', for: 'rf-proj_notes' },
@@ -645,8 +656,14 @@
           UA.h('div', { class: 'row' }, printBtn),
           repOut));
         reportBlock(repOut);
+        live();
       }
 
+      el.innerHTML = '';
+      el.appendChild(UA.h('div', { class: 'page-head' },
+        UA.h('h1', null, T('refrig.title')),
+        UA.h('p', null, T('refrig.intro'))));
+      el.appendChild(viz ? UA.viz.layout(formBox, viz.node) : formBox);
       build();
     }
   });

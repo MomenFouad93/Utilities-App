@@ -53,15 +53,8 @@
         UA.h('p', null, t('home.intro'))));
       el.appendChild(UA.warnings([t('disclaimer')], 'info'));
 
-      el.appendChild(UA.card(t('home.sections'),
-        UA.h('ul', { class: 'stack', style: 'list-style:none;padding:0;margin:0' },
-          SECTIONS.map(function (s) {
-            var count = UA.getExamples(s.id).length;
-            return UA.h('li', { style: 'padding:10px 0;border-bottom:1px solid var(--rule)' },
-              UA.h('a', { href: '#' + s.id, style: 'font-weight:650;font-size:16px' }, UA.lang === 'ar' ? s.ar : s.en),
-              UA.h('div', { class: 'note' }, UA.lang === 'ar' ? s.d.ar : s.d.en),
-              count ? UA.h('span', { class: 'badge' }, t(count === 1 ? 'home.examples.one' : 'home.examples.many', { n: count })) : null);
-          }))));
+      // v1.6: one picture tile per section (links keep the section hashes)
+      el.appendChild(UA.viz.home.create(t, SECTIONS).node);
 
       el.appendChild(UA.card(t('home.howto'),
         UA.h('ol', { class: 'stack' },

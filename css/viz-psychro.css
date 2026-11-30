@@ -1,1 +1,16 @@
-/* psychro pictures (v1.6) */
+/* psychro pictures (v1.6): psychrometric chart legend and stage */
+.viz-ps-stage { background: #0a1626; }
+.viz-ps-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 2px 0; font-size: 12px; color: #b9cde6; }
+.viz-ps-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.viz-ps-key i { display: inline-block; width: 22px; height: 0; border-top: 2px solid #38bdf8; }
+.viz-ps-key i.viz-ps-k-sat { border-top-width: 3px; }
+.viz-ps-key i.viz-ps-k-rh { border-top-width: 1px; opacity: .7; }
+.viz-ps-key i.viz-ps-k-h { border-top: 1px solid #fbbf24; }
+.viz-ps-key i.viz-ps-k-v { border-top: 1px dashed #a78bfa; }
+.viz-ps-key i.viz-ps-k-zone { height: 10px; border: 1px dashed #4ade80; background: rgba(74, 222, 128, .15); width: 16px; }
+.viz-ps-key i.viz-ps-k-dew { border-top: 2px solid #38bdf8; width: 14px; }
+.viz-ps-point .viz-ps-halo { animation: viz-ps-pulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes viz-ps-pulse { 50% { transform: scale(1.45); opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .viz-ps-point .viz-ps-halo { animation: none; } }
+@media (max-width: 520px) { .viz-ps-legend { font-size: 11px; gap: 4px 10px; } }
+@media print { .viz-ps-legend { color: #111; } }
