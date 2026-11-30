@@ -162,8 +162,8 @@
     g.appendChild(el('polyline', { points: [heatX - 6, dy0 + 6, heatX + 6, dy0 + 10, heatX - 6, dy0 + 14, heatX + 6, dy0 + 18, heatX - 6, dy0 + 22, heatX + 6, dy0 + 26].join(' ').replace(/(\d) (\d)/g, '$1,$2'),
       fill: 'none', stroke: heatOn ? '#fdba74' : C.hot, 'stroke-width': 1.3 }));
     line(g, heatX, dy1, heatX, 88, { stroke: C.hot, 'stroke-width': 1.2 });
-    rect(g, heatX - (narrow ? 14 : 11), 88, narrow ? 28 : 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
-    V.text(g, heatX, 98.5, 'SCR', { size: narrow ? 10 : 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
+    rect(g, heatX - (narrow ? 15 : 11), 88, narrow ? 30 : 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
+    V.text(g, heatX, 98.8, 'SCR', { size: narrow ? 10.8 : 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
     // component names and live outputs above the duct
     var cap = narrow ? 10.5 : 10;
     label(g, fanX, 13, t('viz.bms.fan'), { size: cap });
@@ -207,7 +207,7 @@
       var sx2 = dx1 - 20;
       line(g, sx2 + 13, s[1], cx0, s[1], { stroke: C.cold, 'stroke-width': 1, 'stroke-dasharray': '4 3' });
       g.appendChild(el('circle', { cx: sx2, cy: s[1], r: 13, fill: '#0b1726', stroke: '#e6f0ff', 'stroke-width': 1.3 }));
-      V.text(g, sx2, s[1] + 4, s[0], { size: 10, fill: '#e6f0ff', weight: 700 });
+      V.text(g, sx2, s[1] + 4, s[0], { size: narrow ? 11 : 10, fill: '#e6f0ff', weight: 700 });
     });
     // controller outputs to the valve actuator and the heater power controller
     var oy = 112;

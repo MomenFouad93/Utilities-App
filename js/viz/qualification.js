@@ -98,9 +98,9 @@
       g.appendChild(el('line', { x1: a2[0] - nw / 2 - 4, y1: y, x2: b2[0] + nw / 2 + 4, y2: y, stroke: '#38bdf8', 'stroke-width': 1.4, 'stroke-dasharray': '6 4', 'marker-end': 'url(#vq-arr-v)', class: 'viz-flow' }));
       var mx = (a2[0] + b2[0]) / 2;
       V.text(g, mx, y - 7, pr[0] + ' → ' + pr[1], { size: 11, fill: '#8fd3ff', weight: 700 });
-      label(g, mx, y + 15, t('viz.q.verifies'), { size: 10, fill: C.mute });
+      label(g, mx, y + 15, t('viz.q.verifies'), { size: narrow ? 10.8 : 10, fill: C.mute });
     });
-    label(g, pos.IQ[0], pos.IQ[1] + nh / 2 + 16, t('viz.q.iqNote'), { size: 10, fill: C.mute });
+    label(g, pos.IQ[0], pos.IQ[1] + nh / 2 + 16, t('viz.q.iqNote'), { size: narrow ? 10.8 : 10, fill: C.mute });
     // arm captions
     label(g, narrow ? 8 : 16, H - 30, t('viz.q.specArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'left' });
     label(g, narrow ? W - 8 : W - 16, H - 30, t('viz.q.verArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'right' });

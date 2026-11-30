@@ -257,7 +257,8 @@
     });
     if (m.zone.pts.length && !m.narrow) {
       var zx = m.X(22), zy = m.Y(wRH(22, 56, m.P));
-      if (inBox(m, zx, zy) && free(zx - 24, zy - 6, 48, 12)) V.text(lab, zx, zy + 4, t('viz.ps.zone'), { size: 10, fill: C.ok, dir: UA.lang === 'ar' ? 'rtl' : 'ltr' });
+      var zw = t('viz.ps.zone').length * 5.6 + 4;
+      if (inBox(m, zx, zy) && free(zx - zw / 2, zy - 6, zw, 12)) keep(V.text(lab, zx, zy + 4, t('viz.ps.zone'), { size: 10, fill: C.ok, dir: UA.lang === 'ar' ? 'rtl' : 'ltr' }));
     }
     // axis titles and pressure
     var rtl = UA.lang === 'ar' ? 'rtl' : 'ltr';
