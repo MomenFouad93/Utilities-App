@@ -431,7 +431,21 @@
       var form = UA.h('div');
       var out = UA.h('div', { 'aria-live': 'polite' });
 
-      function save() { UA.storage.set(FORM_KEY, st); }
+      function save() { UA.storage.set(FORM_KEY, st); if (typeof live === 'function') live(); }
+      // live drawing: geometry always; loads when every field is valid (same engine call as Calculate)
+      var liveTimer = 0;
+      function live() {
+        clearTimeout(liveTimer);
+        liveTimer = setTimeout(function () {
+          if (!viz) return;
+          var input = {};
+          ALL_FIELDS.forEach(function (f) { input[f.k] = f.optional && isBlank(st[f.k]) ? null : UA.num(st[f.k]); });
+          var res = null;
+          try { res = UA.calc.loads.coldroom(input); } catch (err) { res = null; }
+          viz.update(input, res && res.ok ? res : null);
+        }, 120);
+      }
+      var viz = null;
 
       function numField(f) {
         var errEl = UA.h('span', { class: 'field-error', id: 'cr-err-' + f.k, role: 'alert' });
@@ -687,6 +701,7 @@
             out.innerHTML = '';
             lastRun = null;
             buildForm();
+            live();
             UA.toast(UA.t('examples.loaded'));
           });
         applyBtn.setAttribute('data-example-apply', '');
@@ -698,9 +713,11 @@
         UA.h('p', null, UA.t('coldroom.intro'))));
       var bar = exampleBar();
       if (bar) el.appendChild(bar);
-      el.appendChild(UA.card(UA.t('coldroom.inputsTitle'), form));
-      el.appendChild(out);
+      // v1.6: the drawing beside the form (above it on a phone); it follows the inputs live
+      viz = UA.viz.coldroom.create(UA.t);
+      el.appendChild(UA.viz.layout(UA.h('div', null, UA.card(UA.t('coldroom.inputsTitle'), form), out), viz.node));
       buildForm();
+      live();
     }
   });
 })();
