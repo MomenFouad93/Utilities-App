@@ -92,6 +92,12 @@
     // glide: the other saturation temperature at the same pressure
     if (m.glide && m.lp) m.T0bubble = RD.tsat(m.ref, m.lp.abs, 'bubble');
     if (m.glide && m.hp) m.Tkdew = RD.tsat(m.ref, m.hp.abs, 'dew');
+    // design Tk of a blend may be a dew (catalog) or mean value: give the dew reading beside the bubble one
+    m.hpDewAlt = null;
+    if (m.glide && m.hp && m.Tksrc === 'design') {
+      var hd = RD.sat(m.ref, m.Tk, 'dew');
+      if (hd !== null) m.hpDewAlt = { abs: hd, g: RD.gauge(hd), ratio: m.lp ? hd / m.lp.abs : null };
+    }
     // audit: superheat and subcooling (engine)
     var au = res.audit;
     m.sh = au ? au.superheat : null; m.sc = au ? au.subcooling : null;
@@ -517,6 +523,7 @@
         if (m.T0src || m.Tksrc) notes.push({ text: t('viz.rf.nSrc', { t0: m.T0src ? t('viz.rf.src.' + m.T0src) : '—', tk: m.Tksrc ? t('viz.rf.src.' + m.Tksrc) : '—' }), tone: 'cold' });
         else notes.push({ text: t('viz.rf.needT'), tone: 'warn' });
         if (m.ref && m.glide) notes.push({ text: t('viz.rf.nGlide'), tone: 'cold' });
+        if (m.hpDewAlt) notes.push({ text: t('viz.rf.nDesignTk', { tk: UA.fmt(m.Tk, 1), b: UA.fmt(m.hp.abs, 2), d: UA.fmt(m.hpDewAlt.abs, 2), dg: UA.fmt(m.hpDewAlt.g, 2), r: m.hpDewAlt.ratio !== null ? UA.fmt(m.hpDewAlt.ratio, 2) : '—' }), tone: 'warn' });
         if (m.ref && m.ref === 'R744') notes.push({ text: t('viz.rf.n744'), tone: 'warn' });
         if (!m.ref) notes.push({ text: m.refUnknown ? t('viz.rf.noData', { r: m.refText }) + ' ' + t('viz.rf.tempsOnly') : t('viz.rf.pickFirst') + ' ' + t('viz.rf.tempsOnly'), tone: 'warn' });
         if (m.lpOut) notes.push({ text: t('viz.rf.outT0', { r: rangeTxt(m.ref, 'dew') }), tone: 'warn' });
@@ -617,7 +624,7 @@
     'viz.rf.lDis': 'خط الطرد (غاز ساخن)', 'viz.rf.lLiq': 'خط السائل', 'viz.rf.lTwo': 'بعد صمام التمدد (سائل + بخار)', 'viz.rf.lSuc': 'خط السحب (بخار بارد)',
     'viz.rf.p.comp': 'الضاغط', 'viz.rf.p.cond': 'المكثف ومروحته', 'viz.rf.p.rec': 'خزان السائل', 'viz.rf.p.fd': 'المجفف (فلتر دراير)', 'viz.rf.p.sg': 'زجاجة البيان',
     'viz.rf.p.sol': 'صمام الملف اللولبي (سولونويد)', 'viz.rf.p.txv': 'صمام التمدد وبصيلته على خط السحب', 'viz.rf.p.evap': 'المبخر ومروحته',
-    'viz.rf.notes': 'ملاحظات هندسية', 'viz.rf.nSrc': 'مصدر T0: {t0}. مصدر Tk: {tk}.', 'viz.rf.src.audit': 'التدقيق الميداني (القسم 4)', 'viz.rf.src.design': 'قيم التصميم (القسم 3)',
+    'viz.rf.notes': 'ملاحظات هندسية', 'viz.rf.nSrc': 'مصدر T0: {t0}. مصدر Tk: {tk}.', 'viz.rf.src.audit': 'التدقيق الميداني (القسم 4)', 'viz.rf.src.design': 'قيم التصميم (القسم 3)', 'viz.rf.nDesignTk': 'Tk هنا من قيم التصميم: HP المعروض = ضغط الفقاعة عند {tk} °C ({b} bar abs). لو Tk عندك درجة ندى (زي أغلب كتالوجات الضواغط)، يبقى HP = {d} bar abs ({dg} bar g) ونسبة الانضغاط {r}.',
     'viz.rf.nGlide': 'خليط بانزلاق حراري: LP = ضغط الندى عند T0 و HP = ضغط الفقاعة عند Tk. التسخين الزائد يُقاس من حرارة الندى والتبريد الزائد من حرارة الفقاعة.',
     'viz.rf.n744': 'R744: الجدول ينتهي عند النقطة الحرجة 30.98 °C. فوقها الدائرة فوق-حرجة (عبر الحرجة) ولا يوجد ضغط تكثيف.',
     'viz.rf.nNegSh': 'التسخين الزائد سالب: خطر دخول سائل للضاغط.', 'viz.rf.nNegSc': 'التبريد الزائد سالب: فقاعات غاز قبل صمام التمدد (راجع زجاجة البيان).',
@@ -648,7 +655,7 @@
     'viz.rf.lDis': 'Discharge line (hot gas)', 'viz.rf.lLiq': 'Liquid line', 'viz.rf.lTwo': 'After the expansion valve (liquid + vapour)', 'viz.rf.lSuc': 'Suction line (cold vapour)',
     'viz.rf.p.comp': 'Compressor', 'viz.rf.p.cond': 'Condenser and fan', 'viz.rf.p.rec': 'Liquid receiver', 'viz.rf.p.fd': 'Filter drier', 'viz.rf.p.sg': 'Sight glass',
     'viz.rf.p.sol': 'Solenoid valve', 'viz.rf.p.txv': 'Expansion valve and its bulb on the suction line', 'viz.rf.p.evap': 'Evaporator and fan',
-    'viz.rf.notes': 'Engineering notes', 'viz.rf.nSrc': 'T0 from: {t0}. Tk from: {tk}.', 'viz.rf.src.audit': 'field audit (section 4)', 'viz.rf.src.design': 'design values (section 3)',
+    'viz.rf.notes': 'Engineering notes', 'viz.rf.nSrc': 'T0 from: {t0}. Tk from: {tk}.', 'viz.rf.src.audit': 'field audit (section 4)', 'viz.rf.src.design': 'design values (section 3)', 'viz.rf.nDesignTk': 'Tk comes from the design values: the HP shown is the bubble pressure at {tk} °C ({b} bar abs). If your Tk is a dew temperature (as in most compressor catalogs), HP = {d} bar abs ({dg} bar g) and the ratio is {r}.',
     'viz.rf.nGlide': 'Blend with temperature glide: LP = dew pressure at T0 and HP = bubble pressure at Tk. Superheat is measured from the dew temperature, subcooling from the bubble temperature.',
     'viz.rf.n744': 'R744: the table ends at the critical point, 30.98 °C. Above it the cycle is transcritical and has no condensing pressure.',
     'viz.rf.nNegSh': 'Negative superheat: risk of liquid reaching the compressor.', 'viz.rf.nNegSc': 'Negative subcooling: flash gas before the expansion valve (check the sight glass).',

@@ -89,3 +89,18 @@ test('every viz.rf string exists in Arabic and English', () => {
   assert.ok(ar.length > 50);
   assert.equal(JSON.stringify(ar), JSON.stringify(en));
 });
+
+test('blend with design Tk: dew reading is given beside the bubble HP; audit Tk and pure fluids get none', () => {
+  const st = Object.assign({}, DEFAULTS, { refrigerant: 'R407C', hpT0: -10, hpTk: 40 });
+  const { input, res } = VR.compute(st);
+  const m = VR.model(input, res, 'R407C');
+  assert.equal(m.Tksrc, 'design');
+  close(m.hp.abs, RD.sat('R407C', 40, 'bubble'));
+  close(m.hpDewAlt.abs, RD.sat('R407C', 40, 'dew'));
+  assert.ok(m.hpDewAlt.abs < m.hp.abs);
+  close(m.hpDewAlt.ratio, m.hpDewAlt.abs / m.lp.abs);
+  const a = VR.compute(Object.assign({}, DEFAULTS, { refrigerant: 'R407C', T0: -10, Tk: 40 }));
+  assert.equal(VR.model(a.input, a.res, 'R407C').hpDewAlt, null);
+  const p = VR.compute(Object.assign({}, DEFAULTS, { refrigerant: 'R134a', hpT0: -10, hpTk: 40 }));
+  assert.equal(VR.model(p.input, p.res, 'R134a').hpDewAlt, null);
+});
