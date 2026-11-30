@@ -62,7 +62,7 @@ code, .formula { font-family: var(--mono); font-size: 13px; direction: ltr; unic
 .nav {
   display: flex; gap: 4px; overflow-x: auto; padding: 8px 10px;
   background: var(--surface); border-bottom: 1px solid var(--rule);
-  position: sticky; top: 50px; z-index: 9; -webkit-overflow-scrolling: touch;
+  position: sticky; top: 61px; z-index: 9; -webkit-overflow-scrolling: touch;
 }
 .nav-link {
   flex: 0 0 auto; text-decoration: none; color: var(--ink-2);

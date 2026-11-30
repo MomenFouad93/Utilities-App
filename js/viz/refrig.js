@@ -454,7 +454,11 @@
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         if (!m.ref) {
           V.grid(svg, W, H, 20);
-          V.text(svg, W / 2, H / 2 - 10, m.refUnknown ? t('viz.rf.noData', { r: m.refText }) : t('viz.rf.pickFirst'), { size: 14, fill: '#fbbf24', dir: 'auto', weight: 700 });
+          var msg = m.refUnknown ? t('viz.rf.noData', { r: m.refText }) : t('viz.rf.pickFirst');
+          // a phone drawing is narrow: break the message before its bracket so it is not cut at the edges
+          var cut = narrow ? msg.indexOf(' (') : -1;
+          if (cut > 0) { V.text(svg, W / 2, H / 2 - 30, msg.slice(0, cut), { size: 13, fill: '#fbbf24', dir: 'auto', weight: 700 }); V.text(svg, W / 2, H / 2 - 10, msg.slice(cut + 1), { size: 12, fill: '#fbbf24', dir: 'auto', weight: 700 }); }
+          else V.text(svg, W / 2, H / 2 - 10, msg, { size: narrow ? 12 : 14, fill: '#fbbf24', dir: 'auto', weight: 700 });
           V.text(svg, W / 2, H / 2 + 14, t('viz.rf.tempsOnly'), { size: 12, fill: V.C.mute, dir: 'auto' });
           svg.setAttribute('aria-label', t('viz.rf.ptAria', { r: m.refText || '—' }));
           return;
@@ -614,7 +618,7 @@
     'viz.rf.aria': 'مخطط دائرة تبريد، الفريون {r}، التبخير {t0}، التكثيف {tk}', 'viz.rf.ptAria': 'منحنى ضغط التشبع مع الحرارة للفريون {r}',
     'viz.rf.cT': 'التبخير T0 / التكثيف Tk', 'viz.rf.cQ': 'السعة Q₀', 'viz.rf.cP': 'قدرة الضاغط / COP', 'viz.rf.cR': 'نسبة الانضغاط HP/LP',
     'viz.rf.missTk': 'ناقص: Tk (القسم 3 أو 4)', 'viz.rf.missQ': 'ناقص: Q0 في القسم 1', 'viz.rf.missP': 'ناقص: P_elec أو موديل من الكتالوج',
-    'viz.rf.missCop': 'COP ناقص: T0 وTk في القسم 3',
+    'viz.rf.missCop': 'لحساب COP اكتب T0 وTk التصميمية في القسم 3',
     'viz.rf.whyPick': 'اختر الفريون', 'viz.rf.whyUnknown': '{r}: بدون جدول ضغط', 'viz.rf.whyT': 'ناقص: T0 وTk', 'viz.rf.whyRange': 'الحرارة خارج الجدول',
     'viz.rf.axT': 'حرارة التشبع (°C)', 'viz.rf.axP': 'الضغط bar abs (لوغاريتمي)', 'viz.rf.bubble': 'فقاعة (سائل)', 'viz.rf.dew': 'ندى (بخار)', 'viz.rf.satLine': 'خط التشبع',
     'viz.rf.needT': 'أدخل T0 وTk (القسم 4 من المانومتر، أو القسم 3 قيم التصميم) لعرض نقاط التشغيل.',
@@ -645,7 +649,7 @@
     'viz.rf.aria': 'Refrigeration circuit, refrigerant {r}, evaporating {t0}, condensing {tk}', 'viz.rf.ptAria': 'Saturation pressure-temperature curve of {r}',
     'viz.rf.cT': 'Evaporating T0 / condensing Tk', 'viz.rf.cQ': 'Capacity Q₀', 'viz.rf.cP': 'Compressor power / COP', 'viz.rf.cR': 'Compression ratio HP/LP',
     'viz.rf.missTk': 'missing: Tk (section 3 or 4)', 'viz.rf.missQ': 'missing: Q0 in section 1', 'viz.rf.missP': 'missing: P_elec or a catalog model',
-    'viz.rf.missCop': 'COP missing: T0 and Tk in section 3',
+    'viz.rf.missCop': 'COP needs the design T0 and Tk in section 3',
     'viz.rf.whyPick': 'pick the refrigerant', 'viz.rf.whyUnknown': '{r}: no pressure table', 'viz.rf.whyT': 'missing: T0 and Tk', 'viz.rf.whyRange': 'temperature outside the table',
     'viz.rf.axT': 'Saturation temperature (°C)', 'viz.rf.axP': 'Pressure, bar abs (log)', 'viz.rf.bubble': 'bubble (liquid)', 'viz.rf.dew': 'dew (vapour)', 'viz.rf.satLine': 'saturation line',
     'viz.rf.needT': 'Enter T0 and Tk (section 4 from the gauges, or section 3 design values) to see the operating points.',

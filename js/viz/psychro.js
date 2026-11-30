@@ -259,8 +259,9 @@
     // axis titles and pressure
     var rtl = UA.lang === 'ar' ? 'rtl' : 'ltr';
     V.text(svg, (b.x0 + b.x1) / 2, H - 8, t('viz.ps.axT'), { size: 12, fill: C.text, weight: 600, dir: rtl });
-    var ax = V.text(svg, W - 8, (b.y0 + b.y1) / 2, 'W  g/kg', { size: 12, fill: C.text, weight: 600 });
-    ax.setAttribute('transform', 'rotate(90 ' + (W - 8) + ' ' + (b.y0 + b.y1) / 2 + ')');
+    // turned 90°, the glyphs grow towards +x from the baseline: keep the baseline 16 px in so the label is not cut
+    var ax = V.text(svg, W - 16, (b.y0 + b.y1) / 2, 'W  g/kg', { size: 12, fill: C.text, weight: 600 });
+    ax.setAttribute('transform', 'rotate(90 ' + (W - 16) + ' ' + (b.y0 + b.y1) / 2 + ')');
     V.tag(svg, b.x0 + 4, 15, 'P = ' + V.num(m.P / 1000, 3) + ' kPa', m.pFallback ? 'warn' : null, { anchor: 'start', size: 11 });
     // legend keys (symbols only, words are in the HTML legend)
     // state point

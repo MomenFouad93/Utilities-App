@@ -6,7 +6,8 @@
 .rf-pick option { background: #0f2036; color: #e6f0ff; }
 
 .rf-cards .viz-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.viz-card.is-missing .viz-card-sub { color: #fbbf24 !important; white-space: normal; }
+.viz-card.is-missing .viz-card-sub { color: #fbbf24; white-space: normal; }
+@media print { .viz-card.is-missing .viz-card-sub { color: #8a5a00 !important; } }
 .rf-cards .viz-card-sub { overflow-wrap: anywhere; }
 .rf-cards .viz-card-label { white-space: normal; line-height: 1.25; min-height: 2.5em; }
 

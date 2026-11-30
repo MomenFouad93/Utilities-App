@@ -22,6 +22,8 @@
     var m = { geo: geo, L: L, W: W, H: H, t: t, tMm: Math.round(t * 1000), doorW: dW, doorH: dH, nFan: nFan,
       tRoom: input.tRoom, tOut: input.tOut, ok: !!(res && res.ok) };
     if (geo) { m.volume = L * W * H; m.floor = L * W; }
+    // the picture is drawn only for sizes a room can have: up to 200 m, walls thinner than the room
+    m.drawable = geo && Math.max(L, W, H) <= 200 && 2 * t < Math.min(L, W) && t < H;
     if (res && res.ok) {
       var sub = res.qSub > 0 ? res.qSub : 0;
       var share = function (x) { return sub > 0 ? x / sub : 0; };
@@ -57,7 +59,7 @@
   // vertical sandwich-panel joints (about every 1.15 m) on a wall face, drawn right after the face
   function joints(face, along, len, fixed, H, P) {
     face.after = function (parent) {
-      var n = Math.floor(len / 1.15);
+      var n = Math.min(120, Math.floor(len / 1.15));   // capped: a huge size must never stall the page
       for (var i = 1; i <= n; i++) {
         var a = i * len / (n + 1), p0 = along === 'x' ? P(a, fixed, 0.02) : P(fixed, a, 0.02), p1 = along === 'x' ? P(a, fixed, H - 0.02) : P(fixed, a, H - 0.02);
         parent.appendChild(V.el('line', { x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: '#8ea6c4', 'stroke-width': 0.8, 'stroke-opacity': 0.8 }));
@@ -224,9 +226,9 @@
       VH = Math.round(VW * (cw < 520 ? 0.78 : 0.66));
       svg.setAttribute('viewBox', '0 0 ' + VW + ' ' + VH);
       var m = state.m;
-      if (!m || !m.geo) {
+      if (!m || !m.drawable) {
         V.grid(svg, VW, VH, 20);
-        V.text(svg, VW / 2, VH / 2, t('viz.cr.needSize'), { size: 15, fill: V.C.mute, dir: 'auto' });
+        V.text(svg, VW / 2, VH / 2, t(m && m.geo ? 'viz.cr.badSize' : 'viz.cr.needSize'), { size: 15, fill: V.C.mute, dir: 'auto' });
         return;
       }
       svg.setAttribute('aria-label', t('viz.cr.aria', { L: V.num(m.L, 2), W: V.num(m.W, 2), H: V.num(m.H, 2) }));
@@ -283,7 +285,7 @@
   UA.addStrings('ar', {
     'viz.cr.title': 'المجسم والمسقط — اسحب لتدوير الغرفة 360°', 'viz.cr.ext': '3D خارجي', 'viz.cr.int': '3D قطاع داخلي', 'viz.cr.plan': 'مسقط 2D بالأبعاد',
     'viz.cr.foot': 'الرسم يتحدث وأنت تكتب. أماكن الباب والمبخر ووحدة التكثيف توضيحية؛ الأبعاد والسماكة والحرارة من المدخلات.',
-    'viz.cr.needSize': 'اكتب الطول والعرض والارتفاع لرسم الغرفة', 'viz.cr.aria': 'غرفة تبريد {L} × {W} × {H} م', 'viz.cr.unit': 'وحدة التكثيف',
+    'viz.cr.needSize': 'اكتب الطول والعرض والارتفاع لرسم الغرفة', 'viz.cr.badSize': 'الأبعاد خارج نطاق الرسم (حتى 200 م، والجدار أرفع من الغرفة)', 'viz.cr.aria': 'غرفة تبريد {L} × {W} × {H} م', 'viz.cr.unit': 'وحدة التكثيف',
     'viz.cr.q0': 'السعة المطلوبة Q₀', 'viz.cr.vol': 'حجم الغرفة', 'viz.cr.floor': 'أرضية', 'viz.cr.room': 'حرارة الغرفة', 'viz.cr.elec': 'كهرباء',
     'viz.cr.pressCalc': 'أكمل الحقول بقيم صحيحة لعرض الأحمال', 'viz.cr.barsTitle': 'تفصيل الحمل الحراري (قبل معامل الأمان)',
     'viz.cr.b.trans': 'انتقال الحرارة عبر الجدران والسقف والأرضية والباب', 'viz.cr.b.inf': 'تسرب الهواء وفتح الباب', 'viz.cr.b.prod': 'تبريد وتجميد المنتج',
@@ -295,7 +297,7 @@
   UA.addStrings('en', {
     'viz.cr.title': 'Model and plan — drag to turn the room 360°', 'viz.cr.ext': '3D outside', 'viz.cr.int': '3D cut-away', 'viz.cr.plan': '2D plan with dimensions',
     'viz.cr.foot': 'The drawing follows what you type. Door, evaporator and condensing unit positions are illustrative; sizes, thickness and temperature come from the inputs.',
-    'viz.cr.needSize': 'Enter length, width and height to draw the room', 'viz.cr.aria': 'Cold room {L} × {W} × {H} m', 'viz.cr.unit': 'condensing unit',
+    'viz.cr.needSize': 'Enter length, width and height to draw the room', 'viz.cr.badSize': 'Sizes outside the drawing range (up to 200 m, walls thinner than the room)', 'viz.cr.aria': 'Cold room {L} × {W} × {H} m', 'viz.cr.unit': 'condensing unit',
     'viz.cr.q0': 'Required capacity Q₀', 'viz.cr.vol': 'Room volume', 'viz.cr.floor': 'floor', 'viz.cr.room': 'Room temperature', 'viz.cr.elec': 'Power',
     'viz.cr.pressCalc': 'Complete the fields with valid values to see the loads', 'viz.cr.barsTitle': 'Heat-load breakdown (before the safety factor)',
     'viz.cr.b.trans': 'Transmission through walls, ceiling, floor and door', 'viz.cr.b.inf': 'Air infiltration and door openings', 'viz.cr.b.prod': 'Product cooling and freezing',

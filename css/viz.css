@@ -3,7 +3,8 @@
 .viz-layout .viz-col-viz { order: -1; }            /* phone: the drawing first */
 @media (min-width: 1000px) {
   .viz-layout { grid-template-columns: minmax(0, 1fr) minmax(420px, 48%); align-items: start; }
-  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 114px; max-height: calc(100vh - 122px); overflow-y: auto; }
+  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 124px; max-height: calc(100vh - 216px); overflow-y: auto; }
+  /* max-height leaves room for the footer, so at the page bottom the panel head is not pushed under the header */
 }
 .main:has(.viz-layout) { max-width: 1480px; }
 
@@ -19,7 +20,7 @@
   font: inherit; font-size: 16px; cursor: pointer;
 }
 .viz-tool:hover { border-color: #38bdf8; }
-.viz-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: thin; }
+.viz-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: thin; }
 .viz-tab {
   flex: 0 0 auto; min-height: 34px; padding: 4px 12px; border-radius: 8px; border: 1px solid #27486e; background: #0f2036;
   color: #b9cde6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
@@ -83,6 +84,9 @@
   .viz-tools, .viz-tabs { display: none; }
   .viz-title, .viz-sub, .viz-bar-label, .viz-bar-val, .viz-card-value, .viz-note { color: #111 !important; }
   .viz-card, .viz-note { background: #fff; }
+  .viz-panel *:not(.rf-swatch), .viz-card-label, .viz-card-unit, .viz-card-sub, .viz-bar-detail, .viz-foot, .viz-empty, .viz-panel a,
+  .viz-panel table, .viz-panel th, .viz-panel td { color: #222 !important; }
+  .viz-panel th, .viz-panel td { background: #fff !important; border-color: #bbb !important; }
   .viz-bar-track { background: #ddd; }
 }
 @media print { .viz-svg { filter: invert(1) hue-rotate(180deg); } }

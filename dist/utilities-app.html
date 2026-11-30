@@ -71,7 +71,7 @@ code, .formula { font-family: var(--mono); font-size: 13px; direction: ltr; unic
 .nav {
   display: flex; gap: 4px; overflow-x: auto; padding: 8px 10px;
   background: var(--surface); border-bottom: 1px solid var(--rule);
-  position: sticky; top: 50px; z-index: 9; -webkit-overflow-scrolling: touch;
+  position: sticky; top: 61px; z-index: 9; -webkit-overflow-scrolling: touch;
 }
 .nav-link {
   flex: 0 0 auto; text-decoration: none; color: var(--ink-2);
@@ -475,7 +475,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 .viz-layout .viz-col-viz { order: -1; }            /* phone: the drawing first */
 @media (min-width: 1000px) {
   .viz-layout { grid-template-columns: minmax(0, 1fr) minmax(420px, 48%); align-items: start; }
-  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 114px; max-height: calc(100vh - 122px); overflow-y: auto; }
+  .viz-layout .viz-col-viz { order: 0; position: sticky; top: 124px; max-height: calc(100vh - 216px); overflow-y: auto; }
+  /* max-height leaves room for the footer, so at the page bottom the panel head is not pushed under the header */
 }
 .main:has(.viz-layout) { max-width: 1480px; }
 
@@ -491,7 +492,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   font: inherit; font-size: 16px; cursor: pointer;
 }
 .viz-tool:hover { border-color: #38bdf8; }
-.viz-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: thin; }
+.viz-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; margin-bottom: 6px; scrollbar-width: thin; }
 .viz-tab {
   flex: 0 0 auto; min-height: 34px; padding: 4px 12px; border-radius: 8px; border: 1px solid #27486e; background: #0f2036;
   color: #b9cde6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
@@ -555,6 +556,9 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   .viz-tools, .viz-tabs { display: none; }
   .viz-title, .viz-sub, .viz-bar-label, .viz-bar-val, .viz-card-value, .viz-note { color: #111 !important; }
   .viz-card, .viz-note { background: #fff; }
+  .viz-panel *:not(.rf-swatch), .viz-card-label, .viz-card-unit, .viz-card-sub, .viz-bar-detail, .viz-foot, .viz-empty, .viz-panel a,
+  .viz-panel table, .viz-panel th, .viz-panel td { color: #222 !important; }
+  .viz-panel th, .viz-panel td { background: #fff !important; border-color: #bbb !important; }
   .viz-bar-track { background: #ddd; }
 }
 @media print { .viz-svg { filter: invert(1) hue-rotate(180deg); } }
@@ -570,7 +574,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 .rf-pick option { background: #0f2036; color: #e6f0ff; }
 
 .rf-cards .viz-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.viz-card.is-missing .viz-card-sub { color: #fbbf24 !important; white-space: normal; }
+.viz-card.is-missing .viz-card-sub { color: #fbbf24; white-space: normal; }
+@media print { .viz-card.is-missing .viz-card-sub { color: #8a5a00 !important; } }
 .rf-cards .viz-card-sub { overflow-wrap: anywhere; }
 .rf-cards .viz-card-label { white-space: normal; line-height: 1.25; min-height: 2.5em; }
 
@@ -8180,6 +8185,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     var m = { geo: geo, L: L, W: W, H: H, t: t, tMm: Math.round(t * 1000), doorW: dW, doorH: dH, nFan: nFan,
       tRoom: input.tRoom, tOut: input.tOut, ok: !!(res && res.ok) };
     if (geo) { m.volume = L * W * H; m.floor = L * W; }
+    // the picture is drawn only for sizes a room can have: up to 200 m, walls thinner than the room
+    m.drawable = geo && Math.max(L, W, H) <= 200 && 2 * t < Math.min(L, W) && t < H;
     if (res && res.ok) {
       var sub = res.qSub > 0 ? res.qSub : 0;
       var share = function (x) { return sub > 0 ? x / sub : 0; };
@@ -8215,7 +8222,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   // vertical sandwich-panel joints (about every 1.15 m) on a wall face, drawn right after the face
   function joints(face, along, len, fixed, H, P) {
     face.after = function (parent) {
-      var n = Math.floor(len / 1.15);
+      var n = Math.min(120, Math.floor(len / 1.15));   // capped: a huge size must never stall the page
       for (var i = 1; i <= n; i++) {
         var a = i * len / (n + 1), p0 = along === 'x' ? P(a, fixed, 0.02) : P(fixed, a, 0.02), p1 = along === 'x' ? P(a, fixed, H - 0.02) : P(fixed, a, H - 0.02);
         parent.appendChild(V.el('line', { x1: p0[0], y1: p0[1], x2: p1[0], y2: p1[1], stroke: '#8ea6c4', 'stroke-width': 0.8, 'stroke-opacity': 0.8 }));
@@ -8382,9 +8389,9 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       VH = Math.round(VW * (cw < 520 ? 0.78 : 0.66));
       svg.setAttribute('viewBox', '0 0 ' + VW + ' ' + VH);
       var m = state.m;
-      if (!m || !m.geo) {
+      if (!m || !m.drawable) {
         V.grid(svg, VW, VH, 20);
-        V.text(svg, VW / 2, VH / 2, t('viz.cr.needSize'), { size: 15, fill: V.C.mute, dir: 'auto' });
+        V.text(svg, VW / 2, VH / 2, t(m && m.geo ? 'viz.cr.badSize' : 'viz.cr.needSize'), { size: 15, fill: V.C.mute, dir: 'auto' });
         return;
       }
       svg.setAttribute('aria-label', t('viz.cr.aria', { L: V.num(m.L, 2), W: V.num(m.W, 2), H: V.num(m.H, 2) }));
@@ -8441,7 +8448,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   UA.addStrings('ar', {
     'viz.cr.title': 'المجسم والمسقط — اسحب لتدوير الغرفة 360°', 'viz.cr.ext': '3D خارجي', 'viz.cr.int': '3D قطاع داخلي', 'viz.cr.plan': 'مسقط 2D بالأبعاد',
     'viz.cr.foot': 'الرسم يتحدث وأنت تكتب. أماكن الباب والمبخر ووحدة التكثيف توضيحية؛ الأبعاد والسماكة والحرارة من المدخلات.',
-    'viz.cr.needSize': 'اكتب الطول والعرض والارتفاع لرسم الغرفة', 'viz.cr.aria': 'غرفة تبريد {L} × {W} × {H} م', 'viz.cr.unit': 'وحدة التكثيف',
+    'viz.cr.needSize': 'اكتب الطول والعرض والارتفاع لرسم الغرفة', 'viz.cr.badSize': 'الأبعاد خارج نطاق الرسم (حتى 200 م، والجدار أرفع من الغرفة)', 'viz.cr.aria': 'غرفة تبريد {L} × {W} × {H} م', 'viz.cr.unit': 'وحدة التكثيف',
     'viz.cr.q0': 'السعة المطلوبة Q₀', 'viz.cr.vol': 'حجم الغرفة', 'viz.cr.floor': 'أرضية', 'viz.cr.room': 'حرارة الغرفة', 'viz.cr.elec': 'كهرباء',
     'viz.cr.pressCalc': 'أكمل الحقول بقيم صحيحة لعرض الأحمال', 'viz.cr.barsTitle': 'تفصيل الحمل الحراري (قبل معامل الأمان)',
     'viz.cr.b.trans': 'انتقال الحرارة عبر الجدران والسقف والأرضية والباب', 'viz.cr.b.inf': 'تسرب الهواء وفتح الباب', 'viz.cr.b.prod': 'تبريد وتجميد المنتج',
@@ -8453,7 +8460,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   UA.addStrings('en', {
     'viz.cr.title': 'Model and plan — drag to turn the room 360°', 'viz.cr.ext': '3D outside', 'viz.cr.int': '3D cut-away', 'viz.cr.plan': '2D plan with dimensions',
     'viz.cr.foot': 'The drawing follows what you type. Door, evaporator and condensing unit positions are illustrative; sizes, thickness and temperature come from the inputs.',
-    'viz.cr.needSize': 'Enter length, width and height to draw the room', 'viz.cr.aria': 'Cold room {L} × {W} × {H} m', 'viz.cr.unit': 'condensing unit',
+    'viz.cr.needSize': 'Enter length, width and height to draw the room', 'viz.cr.badSize': 'Sizes outside the drawing range (up to 200 m, walls thinner than the room)', 'viz.cr.aria': 'Cold room {L} × {W} × {H} m', 'viz.cr.unit': 'condensing unit',
     'viz.cr.q0': 'Required capacity Q₀', 'viz.cr.vol': 'Room volume', 'viz.cr.floor': 'floor', 'viz.cr.room': 'Room temperature', 'viz.cr.elec': 'Power',
     'viz.cr.pressCalc': 'Complete the fields with valid values to see the loads', 'viz.cr.barsTitle': 'Heat-load breakdown (before the safety factor)',
     'viz.cr.b.trans': 'Transmission through walls, ceiling, floor and door', 'viz.cr.b.inf': 'Air infiltration and door openings', 'viz.cr.b.prod': 'Product cooling and freezing',
@@ -8561,6 +8568,12 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     // glide: the other saturation temperature at the same pressure
     if (m.glide && m.lp) m.T0bubble = RD.tsat(m.ref, m.lp.abs, 'bubble');
     if (m.glide && m.hp) m.Tkdew = RD.tsat(m.ref, m.hp.abs, 'dew');
+    // design Tk of a blend may be a dew (catalog) or mean value: give the dew reading beside the bubble one
+    m.hpDewAlt = null;
+    if (m.glide && m.hp && m.Tksrc === 'design') {
+      var hd = RD.sat(m.ref, m.Tk, 'dew');
+      if (hd !== null) m.hpDewAlt = { abs: hd, g: RD.gauge(hd), ratio: m.lp ? hd / m.lp.abs : null };
+    }
     // audit: superheat and subcooling (engine)
     var au = res.audit;
     m.sh = au ? au.superheat : null; m.sc = au ? au.subcooling : null;
@@ -8917,7 +8930,11 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
         svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
         if (!m.ref) {
           V.grid(svg, W, H, 20);
-          V.text(svg, W / 2, H / 2 - 10, m.refUnknown ? t('viz.rf.noData', { r: m.refText }) : t('viz.rf.pickFirst'), { size: 14, fill: '#fbbf24', dir: 'auto', weight: 700 });
+          var msg = m.refUnknown ? t('viz.rf.noData', { r: m.refText }) : t('viz.rf.pickFirst');
+          // a phone drawing is narrow: break the message before its bracket so it is not cut at the edges
+          var cut = narrow ? msg.indexOf(' (') : -1;
+          if (cut > 0) { V.text(svg, W / 2, H / 2 - 30, msg.slice(0, cut), { size: 13, fill: '#fbbf24', dir: 'auto', weight: 700 }); V.text(svg, W / 2, H / 2 - 10, msg.slice(cut + 1), { size: 12, fill: '#fbbf24', dir: 'auto', weight: 700 }); }
+          else V.text(svg, W / 2, H / 2 - 10, msg, { size: narrow ? 12 : 14, fill: '#fbbf24', dir: 'auto', weight: 700 });
           V.text(svg, W / 2, H / 2 + 14, t('viz.rf.tempsOnly'), { size: 12, fill: V.C.mute, dir: 'auto' });
           svg.setAttribute('aria-label', t('viz.rf.ptAria', { r: m.refText || '—' }));
           return;
@@ -8986,6 +9003,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
         if (m.T0src || m.Tksrc) notes.push({ text: t('viz.rf.nSrc', { t0: m.T0src ? t('viz.rf.src.' + m.T0src) : '—', tk: m.Tksrc ? t('viz.rf.src.' + m.Tksrc) : '—' }), tone: 'cold' });
         else notes.push({ text: t('viz.rf.needT'), tone: 'warn' });
         if (m.ref && m.glide) notes.push({ text: t('viz.rf.nGlide'), tone: 'cold' });
+        if (m.hpDewAlt) notes.push({ text: t('viz.rf.nDesignTk', { tk: UA.fmt(m.Tk, 1), b: UA.fmt(m.hp.abs, 2), d: UA.fmt(m.hpDewAlt.abs, 2), dg: UA.fmt(m.hpDewAlt.g, 2), r: m.hpDewAlt.ratio !== null ? UA.fmt(m.hpDewAlt.ratio, 2) : '—' }), tone: 'warn' });
         if (m.ref && m.ref === 'R744') notes.push({ text: t('viz.rf.n744'), tone: 'warn' });
         if (!m.ref) notes.push({ text: m.refUnknown ? t('viz.rf.noData', { r: m.refText }) + ' ' + t('viz.rf.tempsOnly') : t('viz.rf.pickFirst') + ' ' + t('viz.rf.tempsOnly'), tone: 'warn' });
         if (m.lpOut) notes.push({ text: t('viz.rf.outT0', { r: rangeTxt(m.ref, 'dew') }), tone: 'warn' });
@@ -9076,7 +9094,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     'viz.rf.aria': 'مخطط دائرة تبريد، الفريون {r}، التبخير {t0}، التكثيف {tk}', 'viz.rf.ptAria': 'منحنى ضغط التشبع مع الحرارة للفريون {r}',
     'viz.rf.cT': 'التبخير T0 / التكثيف Tk', 'viz.rf.cQ': 'السعة Q₀', 'viz.rf.cP': 'قدرة الضاغط / COP', 'viz.rf.cR': 'نسبة الانضغاط HP/LP',
     'viz.rf.missTk': 'ناقص: Tk (القسم 3 أو 4)', 'viz.rf.missQ': 'ناقص: Q0 في القسم 1', 'viz.rf.missP': 'ناقص: P_elec أو موديل من الكتالوج',
-    'viz.rf.missCop': 'COP ناقص: T0 وTk في القسم 3',
+    'viz.rf.missCop': 'لحساب COP اكتب T0 وTk التصميمية في القسم 3',
     'viz.rf.whyPick': 'اختر الفريون', 'viz.rf.whyUnknown': '{r}: بدون جدول ضغط', 'viz.rf.whyT': 'ناقص: T0 وTk', 'viz.rf.whyRange': 'الحرارة خارج الجدول',
     'viz.rf.axT': 'حرارة التشبع (°C)', 'viz.rf.axP': 'الضغط bar abs (لوغاريتمي)', 'viz.rf.bubble': 'فقاعة (سائل)', 'viz.rf.dew': 'ندى (بخار)', 'viz.rf.satLine': 'خط التشبع',
     'viz.rf.needT': 'أدخل T0 وTk (القسم 4 من المانومتر، أو القسم 3 قيم التصميم) لعرض نقاط التشغيل.',
@@ -9086,7 +9104,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     'viz.rf.lDis': 'خط الطرد (غاز ساخن)', 'viz.rf.lLiq': 'خط السائل', 'viz.rf.lTwo': 'بعد صمام التمدد (سائل + بخار)', 'viz.rf.lSuc': 'خط السحب (بخار بارد)',
     'viz.rf.p.comp': 'الضاغط', 'viz.rf.p.cond': 'المكثف ومروحته', 'viz.rf.p.rec': 'خزان السائل', 'viz.rf.p.fd': 'المجفف (فلتر دراير)', 'viz.rf.p.sg': 'زجاجة البيان',
     'viz.rf.p.sol': 'صمام الملف اللولبي (سولونويد)', 'viz.rf.p.txv': 'صمام التمدد وبصيلته على خط السحب', 'viz.rf.p.evap': 'المبخر ومروحته',
-    'viz.rf.notes': 'ملاحظات هندسية', 'viz.rf.nSrc': 'مصدر T0: {t0}. مصدر Tk: {tk}.', 'viz.rf.src.audit': 'التدقيق الميداني (القسم 4)', 'viz.rf.src.design': 'قيم التصميم (القسم 3)',
+    'viz.rf.notes': 'ملاحظات هندسية', 'viz.rf.nSrc': 'مصدر T0: {t0}. مصدر Tk: {tk}.', 'viz.rf.src.audit': 'التدقيق الميداني (القسم 4)', 'viz.rf.src.design': 'قيم التصميم (القسم 3)', 'viz.rf.nDesignTk': 'Tk هنا من قيم التصميم: HP المعروض = ضغط الفقاعة عند {tk} °C ({b} bar abs). لو Tk عندك درجة ندى (زي أغلب كتالوجات الضواغط)، يبقى HP = {d} bar abs ({dg} bar g) ونسبة الانضغاط {r}.',
     'viz.rf.nGlide': 'خليط بانزلاق حراري: LP = ضغط الندى عند T0 و HP = ضغط الفقاعة عند Tk. التسخين الزائد يُقاس من حرارة الندى والتبريد الزائد من حرارة الفقاعة.',
     'viz.rf.n744': 'R744: الجدول ينتهي عند النقطة الحرجة 30.98 °C. فوقها الدائرة فوق-حرجة (عبر الحرجة) ولا يوجد ضغط تكثيف.',
     'viz.rf.nNegSh': 'التسخين الزائد سالب: خطر دخول سائل للضاغط.', 'viz.rf.nNegSc': 'التبريد الزائد سالب: فقاعات غاز قبل صمام التمدد (راجع زجاجة البيان).',
@@ -9107,7 +9125,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     'viz.rf.aria': 'Refrigeration circuit, refrigerant {r}, evaporating {t0}, condensing {tk}', 'viz.rf.ptAria': 'Saturation pressure-temperature curve of {r}',
     'viz.rf.cT': 'Evaporating T0 / condensing Tk', 'viz.rf.cQ': 'Capacity Q₀', 'viz.rf.cP': 'Compressor power / COP', 'viz.rf.cR': 'Compression ratio HP/LP',
     'viz.rf.missTk': 'missing: Tk (section 3 or 4)', 'viz.rf.missQ': 'missing: Q0 in section 1', 'viz.rf.missP': 'missing: P_elec or a catalog model',
-    'viz.rf.missCop': 'COP missing: T0 and Tk in section 3',
+    'viz.rf.missCop': 'COP needs the design T0 and Tk in section 3',
     'viz.rf.whyPick': 'pick the refrigerant', 'viz.rf.whyUnknown': '{r}: no pressure table', 'viz.rf.whyT': 'missing: T0 and Tk', 'viz.rf.whyRange': 'temperature outside the table',
     'viz.rf.axT': 'Saturation temperature (°C)', 'viz.rf.axP': 'Pressure, bar abs (log)', 'viz.rf.bubble': 'bubble (liquid)', 'viz.rf.dew': 'dew (vapour)', 'viz.rf.satLine': 'saturation line',
     'viz.rf.needT': 'Enter T0 and Tk (section 4 from the gauges, or section 3 design values) to see the operating points.',
@@ -9117,7 +9135,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     'viz.rf.lDis': 'Discharge line (hot gas)', 'viz.rf.lLiq': 'Liquid line', 'viz.rf.lTwo': 'After the expansion valve (liquid + vapour)', 'viz.rf.lSuc': 'Suction line (cold vapour)',
     'viz.rf.p.comp': 'Compressor', 'viz.rf.p.cond': 'Condenser and fan', 'viz.rf.p.rec': 'Liquid receiver', 'viz.rf.p.fd': 'Filter drier', 'viz.rf.p.sg': 'Sight glass',
     'viz.rf.p.sol': 'Solenoid valve', 'viz.rf.p.txv': 'Expansion valve and its bulb on the suction line', 'viz.rf.p.evap': 'Evaporator and fan',
-    'viz.rf.notes': 'Engineering notes', 'viz.rf.nSrc': 'T0 from: {t0}. Tk from: {tk}.', 'viz.rf.src.audit': 'field audit (section 4)', 'viz.rf.src.design': 'design values (section 3)',
+    'viz.rf.notes': 'Engineering notes', 'viz.rf.nSrc': 'T0 from: {t0}. Tk from: {tk}.', 'viz.rf.src.audit': 'field audit (section 4)', 'viz.rf.src.design': 'design values (section 3)', 'viz.rf.nDesignTk': 'Tk comes from the design values: the HP shown is the bubble pressure at {tk} °C ({b} bar abs). If your Tk is a dew temperature (as in most compressor catalogs), HP = {d} bar abs ({dg} bar g) and the ratio is {r}.',
     'viz.rf.nGlide': 'Blend with temperature glide: LP = dew pressure at T0 and HP = bubble pressure at Tk. Superheat is measured from the dew temperature, subcooling from the bubble temperature.',
     'viz.rf.n744': 'R744: the table ends at the critical point, 30.98 °C. Above it the cycle is transcritical and has no condensing pressure.',
     'viz.rf.nNegSh': 'Negative superheat: risk of liquid reaching the compressor.', 'viz.rf.nNegSc': 'Negative subcooling: flash gas before the expansion valve (check the sight glass).',
@@ -9395,8 +9413,9 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     // axis titles and pressure
     var rtl = UA.lang === 'ar' ? 'rtl' : 'ltr';
     V.text(svg, (b.x0 + b.x1) / 2, H - 8, t('viz.ps.axT'), { size: 12, fill: C.text, weight: 600, dir: rtl });
-    var ax = V.text(svg, W - 8, (b.y0 + b.y1) / 2, 'W  g/kg', { size: 12, fill: C.text, weight: 600 });
-    ax.setAttribute('transform', 'rotate(90 ' + (W - 8) + ' ' + (b.y0 + b.y1) / 2 + ')');
+    // turned 90°, the glyphs grow towards +x from the baseline: keep the baseline 16 px in so the label is not cut
+    var ax = V.text(svg, W - 16, (b.y0 + b.y1) / 2, 'W  g/kg', { size: 12, fill: C.text, weight: 600 });
+    ax.setAttribute('transform', 'rotate(90 ' + (W - 16) + ' ' + (b.y0 + b.y1) / 2 + ')');
     V.tag(svg, b.x0 + 4, 15, 'P = ' + V.num(m.P / 1000, 3) + ' kPa', m.pFallback ? 'warn' : null, { anchor: 'start', size: 11 });
     // legend keys (symbols only, words are in the HTML legend)
     // state point
@@ -9570,7 +9589,9 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
 
   function model(input, res, cInput, cRes) {
     input = input || {}; cInput = cInput || {};
-    var m = { ok: !!(res && res.ok), cOk: !!(cRes && cRes.ok) };
+    // the pictures use the psychrometric range of the app (-60 to 100 °C); outside it nothing is drawn
+    var inRange = function (x) { return typeof x !== 'number' || !isFinite(x) || (x >= -60 && x <= 100); };
+    var m = { ok: !!(res && res.ok) && inRange(input.tOut) && inRange(input.tIn), cOk: !!(cRes && cRes.ok) };
     if (m.ok) {
       var src = {
         wall: [res.qWall, 0], roof: [res.qRoof, 0], glaze: [res.qGlaze, 0], solar: [res.qSolar, 0],
@@ -9859,7 +9880,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       svg.appendChild(el('line', { x1: bx0, y1: y, x2: bx1, y2: y, stroke: g[0] === 0.01 ? C.ok : C.grid2, 'stroke-dasharray': g[0] === 0.01 ? '5 4' : null }));
       V.text(svg, bx0 - 5, y + 4, g[1], { size: 10.5, fill: C.mute, anchor: 'end' });
     });
-    var stp = tMax > 40 ? 10 : tMax > 16 ? 5 : tMax > 6 ? 2 : 1;
+    // about 6-12 ticks whatever the range (1-2-5 steps), so a huge volume or a tiny flow cannot stall the page
+    var stp = (function () { var raw = tMax / 8, p10 = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), r = raw / p10; return Math.max(1, (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * p10); })();
     for (var tm = 0; tm <= tMax + 1e-9; tm += stp) { var x = X(tm); svg.appendChild(el('line', { x1: x, y1: by0, x2: x, y2: by1, stroke: C.grid })); V.text(svg, x, by1 + 14, String(tm), { size: 10.5, fill: C.mute }); }
     words(svg, (bx0 + bx1) / 2, H - 8, t('viz.hv.c.tAxis'), { size: fs, fill: C.text });
     var pts = [];

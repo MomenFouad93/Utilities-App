@@ -17,7 +17,9 @@
 
   function model(input, res, cInput, cRes) {
     input = input || {}; cInput = cInput || {};
-    var m = { ok: !!(res && res.ok), cOk: !!(cRes && cRes.ok) };
+    // the pictures use the psychrometric range of the app (-60 to 100 °C); outside it nothing is drawn
+    var inRange = function (x) { return typeof x !== 'number' || !isFinite(x) || (x >= -60 && x <= 100); };
+    var m = { ok: !!(res && res.ok) && inRange(input.tOut) && inRange(input.tIn), cOk: !!(cRes && cRes.ok) };
     if (m.ok) {
       var src = {
         wall: [res.qWall, 0], roof: [res.qRoof, 0], glaze: [res.qGlaze, 0], solar: [res.qSolar, 0],
@@ -306,7 +308,8 @@
       svg.appendChild(el('line', { x1: bx0, y1: y, x2: bx1, y2: y, stroke: g[0] === 0.01 ? C.ok : C.grid2, 'stroke-dasharray': g[0] === 0.01 ? '5 4' : null }));
       V.text(svg, bx0 - 5, y + 4, g[1], { size: 10.5, fill: C.mute, anchor: 'end' });
     });
-    var stp = tMax > 40 ? 10 : tMax > 16 ? 5 : tMax > 6 ? 2 : 1;
+    // about 6-12 ticks whatever the range (1-2-5 steps), so a huge volume or a tiny flow cannot stall the page
+    var stp = (function () { var raw = tMax / 8, p10 = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10)), r = raw / p10; return Math.max(1, (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * p10); })();
     for (var tm = 0; tm <= tMax + 1e-9; tm += stp) { var x = X(tm); svg.appendChild(el('line', { x1: x, y1: by0, x2: x, y2: by1, stroke: C.grid })); V.text(svg, x, by1 + 14, String(tm), { size: 10.5, fill: C.mute }); }
     words(svg, (bx0 + bx1) / 2, H - 8, t('viz.hv.c.tAxis'), { size: fs, fill: C.text });
     var pts = [];
