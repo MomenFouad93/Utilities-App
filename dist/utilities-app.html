@@ -556,6 +556,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   .viz-tools, .viz-tabs { display: none; }
   .viz-title, .viz-sub, .viz-bar-label, .viz-bar-val, .viz-card-value, .viz-note { color: #111 !important; }
   .viz-card, .viz-note { background: #fff; }
+  .viz-card-sub, .viz-card-sub.mono { white-space: normal !important; overflow-wrap: anywhere; }
   .viz-panel *:not(.rf-swatch), .viz-card-label, .viz-card-unit, .viz-card-sub, .viz-bar-detail, .viz-foot, .viz-empty, .viz-panel a,
   .viz-panel table, .viz-panel th, .viz-panel td { color: #222 !important; }
   .viz-panel th, .viz-panel td { background: #fff !important; border-color: #bbb !important; }
@@ -9862,15 +9863,17 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     // cleanroom numbers from the engine
     var ny = cy1 + 44;
     if (c) {
-      var tagsTxt = ['V ' + V.num(c.V, 1) + ' m³', 'V_sup ' + V.num(c.Vsup, 3) + ' m³/s', V.num(c.ach, 1) + ' ACH'];
-      if (narrow) { V.tag(svg, W / 2, ny, tagsTxt[0] + ' · ' + tagsTxt[1], null, { size: fs, bounds: B }); V.tag(svg, W / 2, ny + 24, tagsTxt[2] + ' · t_rec ' + V.num(c.trecMin, 1) + ' min', 'ok', { size: fs, bounds: B }); ny += 24; }
-      else V.tag(svg, W / 2, ny, tagsTxt.join(' · ') + ' · t_rec ' + V.num(c.trecMin, 1) + ' min', 'ok', { size: fs, bounds: B });
+      var tagsTxt = ['V ' + (c.V > 1e9 ? '> 1e9' : V.num(c.V, 1)) + ' m³', 'V_sup ' + V.num(c.Vsup, 3) + ' m³/s', V.num(c.ach, 1) + ' ACH'];
+      if (narrow) { V.tag(svg, W / 2, ny, tagsTxt[0] + ' · ' + tagsTxt[1], null, { size: fs, bounds: B }); V.tag(svg, W / 2, ny + 24, tagsTxt[2] + ' · t_rec ' + (c.trecMin > 1e5 ? '> 100000' : V.num(c.trecMin, 1)) + ' min', 'ok', { size: fs, bounds: B }); ny += 24; }
+      else V.tag(svg, W / 2, ny, tagsTxt.join(' · ') + ' · t_rec ' + (c.trecMin > 1e5 ? '> 100000' : V.num(c.trecMin, 1)) + ' min', 'ok', { size: fs, bounds: B });
     }
     // recovery curve: C/C0 on a log axis from 100 % to 0.1 %
     var bx0 = narrow ? 46 : 56, bx1 = W - 16, by0 = ny + 46, by1 = H - 40;
     svg.appendChild(el('rect', { x: bx0, y: by0, width: bx1 - bx0, height: by1 - by0, fill: 'rgba(8,18,32,0.6)', stroke: C.grid2 }));
     words(svg, (bx0 + bx1) / 2, by0 - 10, t('viz.hv.c.decay'), { size: fs, fill: C.text });
     if (!c) { words(svg, (bx0 + bx1) / 2, (by0 + by1) / 2, t('viz.hv.needClean'), { size: 12, fill: C.warn }); return H; }
+    // a recovery time that is not finite or beyond about 70 days cannot be drawn on a time axis: say so instead
+    if (!(isFinite(c.trecMin) && c.trecMin <= 1e5)) { words(svg, (bx0 + bx1) / 2, (by0 + by1) / 2, t('viz.hv.c.tooLong'), { size: 12, fill: C.warn }); return H; }
     var tMax = Math.max(1, Math.ceil(c.trecMin * 1.5));
     var X = function (tm) { return bx0 + tm / tMax * (bx1 - bx0); };
     // frac 1 at the top (log10 = 0), 0.001 at the bottom (log10 = -3)
@@ -9976,8 +9979,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
         var c = m.clean;
         cards.appendChild(V.cards([
           { label: t('viz.hv.cAch'), value: c ? V.num(c.ach, 1) : '—', unit: '1/h', sub: c ? 'V_sup ' + V.num(c.Vsup, 3) + ' m³/s' : t('viz.hv.needClean'), tone: 'cold' },
-          { label: t('viz.hv.cTrec'), value: c ? V.num(c.trecMin, 2) : '—', unit: 'min', sub: c ? V.num(c.trecH, 4) + ' h' : '', tone: 'ok' },
-          { label: t('viz.hv.cVol'), value: c ? V.num(c.V, 1) : '—', unit: 'm³', sub: t('viz.hv.cModel'), tone: 'warn' }
+          { label: t('viz.hv.cTrec'), value: c ? (c.trecMin > 1e5 ? '> 100000' : V.num(c.trecMin, 2)) : '—', unit: 'min', sub: c && c.trecMin <= 1e5 ? V.num(c.trecH, 4) + ' h' : '', tone: 'ok' },
+          { label: t('viz.hv.cVol'), value: c ? (c.V > 1e9 ? '> 1e9' : V.num(c.V, 1)) : '—', unit: 'm³', sub: t('viz.hv.cModel'), tone: 'warn' }
         ]));
         return;
       }
@@ -10019,7 +10022,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   UA.addStrings('ar', {
     'viz.hv.title': 'رسومات أحمال التكييف — تتحدث مع كل رقم تكتبه', 'viz.hv.tabBars': 'تفصيل الأحمال', 'viz.hv.tabAhu': 'وحدة مناولة الهواء', 'viz.hv.tabRoom': 'قطاع الغرفة', 'viz.hv.tabClean': 'الغرفة النظيفة',
     'viz.hv.foot': 'الأرقام من نفس معادلات الجدول. القيم المسبوقة بـ ≈ (هواء الخلط، الهواء الراجع، ماء التكثف) تقديرات من معادلات السايكرومتري للبرنامج للعرض فقط.',
-    'viz.hv.need': 'أكمل حقول حمل الكتلة بقيم صحيحة لعرض الرسم', 'viz.hv.needClean': 'أدخل حجم الغرفة النظيفة وتدفق الإمداد',
+    'viz.hv.need': 'أكمل حقول حمل الكتلة بقيم صحيحة لعرض الرسم', 'viz.hv.needClean': 'أدخل حجم الغرفة النظيفة وتدفق الإمداد', 'viz.hv.c.tooLong': 'زمن الاسترجاع أطول من أن يُرسم (راجع الحجم وتدفق الإمداد)',
     'viz.hv.cTotal': 'الحمل الكلي للتصميم', 'viz.hv.beforeSf': 'قبل SF', 'viz.hv.cTR': 'طن تبريد', 'viz.hv.cVsup': 'هواء الإمداد',
     'viz.hv.cAch': 'تغيّر الهواء', 'viz.hv.cTrec': 'زمن الاسترجاع', 'viz.hv.cVol': 'حجم الغرفة', 'viz.hv.cModel': 'مزج مثالي',
     'viz.hv.sens': 'محسوس', 'viz.hv.lat': 'كامن', 'viz.hv.barsTitle': 'الأحمال حسب المصدر (النسبة من الحمل الكلي قبل معامل الأمان)',
@@ -10035,7 +10038,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
   UA.addStrings('en', {
     'viz.hv.title': 'HVAC load pictures — they follow every number you type', 'viz.hv.tabBars': 'Breakdown', 'viz.hv.tabAhu': 'Air handling unit', 'viz.hv.tabRoom': 'Room section', 'viz.hv.tabClean': 'Cleanroom',
     'viz.hv.foot': 'Numbers come from the same equations as the table. Values marked ≈ (mixed air, return air, condensate) are display estimates from the app psychrometric equations.',
-    'viz.hv.need': 'Complete the block-load fields with valid values to draw', 'viz.hv.needClean': 'Enter cleanroom volume and supply flow',
+    'viz.hv.need': 'Complete the block-load fields with valid values to draw', 'viz.hv.needClean': 'Enter cleanroom volume and supply flow', 'viz.hv.c.tooLong': 'Recovery time too long to draw (check the volume and supply flow)',
     'viz.hv.cTotal': 'Design total load', 'viz.hv.beforeSf': 'before SF', 'viz.hv.cTR': 'Tons of refrigeration', 'viz.hv.cVsup': 'Supply air',
     'viz.hv.cAch': 'Air changes', 'viz.hv.cTrec': 'Recovery time (1 %)', 'viz.hv.cVol': 'Room volume', 'viz.hv.cModel': 'ideal well-mixed model',
     'viz.hv.sens': 'Sensible', 'viz.hv.lat': 'Latent', 'viz.hv.barsTitle': 'Loads by source (share of the total before the safety factor)',

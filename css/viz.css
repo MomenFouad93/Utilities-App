@@ -84,6 +84,7 @@
   .viz-tools, .viz-tabs { display: none; }
   .viz-title, .viz-sub, .viz-bar-label, .viz-bar-val, .viz-card-value, .viz-note { color: #111 !important; }
   .viz-card, .viz-note { background: #fff; }
+  .viz-card-sub, .viz-card-sub.mono { white-space: normal !important; overflow-wrap: anywhere; }
   .viz-panel *:not(.rf-swatch), .viz-card-label, .viz-card-unit, .viz-card-sub, .viz-bar-detail, .viz-foot, .viz-empty, .viz-panel a,
   .viz-panel table, .viz-panel th, .viz-panel td { color: #222 !important; }
   .viz-panel th, .viz-panel td { background: #fff !important; border-color: #bbb !important; }
