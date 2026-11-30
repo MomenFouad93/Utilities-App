@@ -9378,8 +9378,11 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       if (x < b.x0 + 1 || x + w > b.x1 - 1 || y < b.y0 + 1 || y + h > b.y1 - 1) return false;
       for (var k = 0; k < used.length; k++) { var u = used[k]; if (x < u[0] + u[2] && x + w > u[0] && y < u[1] + u[3] && y + h > u[1]) return false; }
       used.push([x, y, w, h]);
+      lastBox = [x, y, w, h];
       return true;
     }
+    var lastBox = null, labs = [];
+    function keep(node) { labs.push({ r: lastBox, el: node }); }
     var lab = el('g', { class: 'viz-ps-labels' });
     svg.appendChild(lab);
     // reserve the state point area first
@@ -9391,7 +9394,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       var txt = c.rh + '%', w = txt.length * 6.4 + 4, lx = p[0] - w - 2, ly = p[1] - 12;
       if (p[0] > b.x1 - 3) { lx = b.x1 - w - 3; ly = p[1] - 13; }
       else if (ly < b.y0 + 2) { lx = p[0] + 3; ly = b.y0 + 3; }      // leaves through the top: label just inside
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.cold, weight: 600 });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.cold, weight: 600 }));
     });
     m.hLines.forEach(function (l, k) {
       if (m.narrow && k % 2) return;
@@ -9399,13 +9402,13 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       if (!p) return;
       var txt = String(Math.round(l.h)), w = txt.length * 6.4 + 4, lx = p[0] - w - 4, ly = p[1] - 14;
       if (p[1] < b.y0 + 4) { lx = p[0] + 3; ly = b.y0 + 3; }
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.warn });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.warn }));
     });
     m.vLines.forEach(function (l) {
       var p = firstInside(m, l.pts);
       if (!p) return;
       var txt = V.num(l.v, m.view === 'zoom' ? 2 : 2), w = txt.length * 6 + 4, lx = p[0] + 2, ly = p[1] - 14;
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10, fill: '#c4b5fd' });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10, fill: '#c4b5fd' }));
     });
     if (m.zone.pts.length && !m.narrow) {
       var zx = m.X(22), zy = m.Y(wRH(22, 56, m.P));
@@ -9420,7 +9423,14 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     V.tag(svg, b.x0 + 4, 15, 'P = ' + V.num(m.P / 1000, 3) + ' kPa', m.pFallback ? 'warn' : null, { anchor: 'start', size: 11 });
     // legend keys (symbols only, words are in the HTML legend)
     // state point
-    if (m.ok) drawPoint(svg, m, t, clipId);
+    if (m.ok) {
+      // the point's tags win: a curve label they would cover is removed
+      var tags = drawPoint(svg, m, t, clipId) || [];
+      labs.forEach(function (L) {
+        var r = L.r; if (!r) return;
+        for (var q = 0; q < tags.length; q++) { var u = tags[q]; if (r[0] < u[0] + u[2] && r[0] + r[2] > u[0] && r[1] < u[1] + u[3] && r[1] + r[3] > u[1]) { if (L.el && L.el.parentNode) L.el.parentNode.removeChild(L.el); return; } }
+      });
+    }
   }
 
   function drawPoint(svg, m, t, clipId) {
@@ -9473,6 +9483,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     }
     // T on the bottom axis, only where it is free
     place(s.x, b.y1 - 11, 'T ' + V.num(p.T, 1), 'hot', 'middle', 10.5, [0]);
+    return used;
   }
 
   function create(t) {
@@ -10193,7 +10204,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       if (cat === 'refrig') g.appendChild(V.el('rect', { x: x - r - 5, y: y - r - 5, width: 2 * r + 10, height: 2 * r + 10, rx: 4, fill: 'none', stroke: col, 'stroke-width': 1.2, 'stroke-dasharray': '3 2' }));
       g.appendChild(V.el('circle', { cx: x, cy: y, r: r, fill: BG, stroke: col, 'stroke-width': 2 }));
       V.text(g, x, y + 2, 'M', { size: 13, fill: col, weight: 800 });
-      V.text(g, x, y + 11, '3~', { size: 8, fill: col, weight: 700 });
+      V.text(g, x, y + 11, '3~', { size: 9.5, fill: col, weight: 700 });
     } else if (cat === 'light') {
       g.appendChild(V.el('circle', { cx: x, cy: y, r: r - 2, fill: BG, stroke: col, 'stroke-width': 2 }));
       var d = (r - 2) * 0.7;
@@ -10730,8 +10741,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     g.appendChild(el('polyline', { points: [heatX - 6, dy0 + 6, heatX + 6, dy0 + 10, heatX - 6, dy0 + 14, heatX + 6, dy0 + 18, heatX - 6, dy0 + 22, heatX + 6, dy0 + 26].join(' ').replace(/(\d) (\d)/g, '$1,$2'),
       fill: 'none', stroke: heatOn ? '#fdba74' : C.hot, 'stroke-width': 1.3 }));
     line(g, heatX, dy1, heatX, 88, { stroke: C.hot, 'stroke-width': 1.2 });
-    rect(g, heatX - 11, 88, 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
-    V.text(g, heatX, 98.5, 'SCR', { size: 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
+    rect(g, heatX - (narrow ? 14 : 11), 88, narrow ? 28 : 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
+    V.text(g, heatX, 98.5, 'SCR', { size: narrow ? 10 : 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
     // component names and live outputs above the duct
     var cap = narrow ? 10.5 : 10;
     label(g, fanX, 13, t('viz.bms.fan'), { size: cap });
@@ -10739,7 +10750,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     label(g, heatX, 13, t('viz.bms.heater'), { size: cap, fill: C.hot });
     V.tag(g, coilX, 29, running ? pct(valve) : '—', coilOn ? 'cold' : null, { size: 11 });
     V.tag(g, heatX, 29, running ? pct(heater) : '—', heatOn ? 'hot' : null, { size: 11 });
-    V.tag(g, dx0 - 4, 29, 'OA ' + degC(m.Tout, 0), null, { size: 10, anchor: 'start' });
+    V.tag(g, dx0 - 4, 29, 'OA ' + degC(m.Tout, 0), null, { size: narrow ? 11.5 : 10, anchor: 'start' });
 
     // room
     var Tnow = a ? a.T : m.Tinit, RHnow = a ? a.RH : m.RHinit;
@@ -10756,8 +10767,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     // gains into the room (bottom-left)
     var gy = roomBot - 30;
     for (var w = 0; w < 3; w++) g.appendChild(el('path', { d: 'M' + (dx0 + 12 + w * 6) + ',' + (gy + 16) + ' q-3,-5 0,-9 q3,-5 0,-10', fill: 'none', stroke: C.hot, 'stroke-width': 1.3 }));
-    V.text(g, dx0 + 36, gy, 'Q_gain ' + (fin(m.Qgain) ? V.num(m.Qgain, 1) + ' kW' : '—'), { size: 10, anchor: 'start', fill: '#ffd9b8' });
-    V.text(g, dx0 + 36, gy + 14, 'UA·ΔT ' + (a ? V.num(a.qWall, 2) + ' kW' : '—'), { size: 10, anchor: 'start', fill: '#ffd9b8' });
+    V.text(g, dx0 + 36, gy, 'Q_gain ' + (fin(m.Qgain) ? V.num(m.Qgain, 1) + ' kW' : '—'), { size: narrow ? 11.5 : 10, anchor: 'start', fill: '#ffd9b8' });
+    V.text(g, dx0 + 36, gy + 14, 'UA·ΔT ' + (a ? V.num(a.qWall, 2) + ' kW' : '—'), { size: narrow ? 11.5 : 10, anchor: 'start', fill: '#ffd9b8' });
     // temperature colour scale (wide only): heating SP at 1/3, cooling SP at 2/3 of the bar
     if (!narrow && fin(m.spH) && fin(m.spC) && m.spC >= m.spH) {
       var sx = dx1 - 118, sw = 100, sy = roomBot - 22, span = Math.max(0.5, m.spC - m.spH);
@@ -10873,7 +10884,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       var st = niceStep(rg[1] - rg[0], 3);
       for (var v = Math.ceil(rg[0] / st) * st; v <= rg[1] + 1e-9; v += st) {
         line(g, lay.L, Y(v), lay.R, Y(v), { stroke: C.grid2, 'stroke-width': 0.6 });
-        V.text(g, lay.L - 5, Y(v) + 3.5, V.num(v, st < 1 ? 1 : 0), { size: 10, anchor: 'end', fill: C.mute });
+        V.text(g, lay.L - 5, Y(v) + 3.5, V.num(v, st < 1 ? 1 : 0), { size: lay.narrow ? 11.5 : 10, anchor: 'end', fill: C.mute });
       }
       // setpoints / caps
       d.sps.forEach(function (s) {
@@ -10893,7 +10904,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     var hEnd = tEnd / 3600, hs = niceStep(hEnd, lay.narrow ? 4 : 6), last = lay.panels[2];
     for (var h = 0; h <= hEnd + 1e-9; h += hs) {
       line(g, X(h * 3600), last.y + last.h, X(h * 3600), last.y + last.h + 4, { stroke: C.mute });
-      V.text(g, X(h * 3600), last.y + last.h + 16, V.num(h, hs < 1 ? 1 : 0) + ' h', { size: 10, fill: C.mute });
+      V.text(g, X(h * 3600), last.y + last.h + 16, V.num(h, hs < 1 ? 1 : 0) + ' h', { size: lay.narrow ? 11.5 : 10, fill: C.mute });
     }
     var cur = el('g', { class: 'vbms-cursor' });
     svg.appendChild(cur);
@@ -11204,8 +11215,8 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
     });
     label(g, pos.IQ[0], pos.IQ[1] + nh / 2 + 16, t('viz.q.iqNote'), { size: 10, fill: C.mute });
     // arm captions
-    label(g, narrow ? 8 : 16, H - 30, t('viz.q.specArm'), { size: 10.5, fill: '#7fb3e6', align: 'left' });
-    label(g, narrow ? W - 8 : W - 16, H - 30, t('viz.q.verArm'), { size: 10.5, fill: '#7fb3e6', align: 'right' });
+    label(g, narrow ? 8 : 16, H - 30, t('viz.q.specArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'left' });
+    label(g, narrow ? W - 8 : W - 16, H - 30, t('viz.q.verArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'right' });
     // nodes
     m.stages.forEach(function (s) {
       var c = pos[s.id], x0 = c[0] - nw / 2, yy = c[1] - nh / 2, col = COL[s.status], cur = s.id === m.current;
@@ -11215,7 +11226,7 @@ body.cad-focus:has(.cad-ws) .main { padding-top: 6px; }
       ng.appendChild(el('rect', { x: x0, y: yy, width: nw, height: nh, rx: 8, fill: FILL[s.status], stroke: col, 'stroke-width': cur ? 2 : 1.4 }));
       V.text(ng, x0 + 9, yy + 21, s.id, { size: narrow ? 16 : 18, anchor: 'start', fill: '#f1f7ff', weight: 800 });
       V.text(ng, x0 + nw - 9, yy + 20, s.total ? V.num(s.done, 0) + '/' + V.num(s.total, 0) : '—', { size: 12, anchor: 'end', fill: col, weight: 700 });
-      label(ng, c[0], yy + 38, t('viz.q.s.' + s.id), { size: narrow ? 10 : 10.5, fill: '#cfe3ff' });
+      label(ng, c[0], yy + 38, t('viz.q.s.' + s.id), { size: narrow ? 11.5 : 10.5, fill: '#cfe3ff' });
       // segmented bar: pass, fail, open
       var bx = x0 + 9, bw = nw - 18, by = yy + nh - 14, tot = Math.max(1, s.total);
       ng.appendChild(el('rect', { x: bx, y: by, width: bw, height: 5, rx: 2.5, fill: '#1c3350' }));

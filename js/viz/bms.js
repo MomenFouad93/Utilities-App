@@ -162,8 +162,8 @@
     g.appendChild(el('polyline', { points: [heatX - 6, dy0 + 6, heatX + 6, dy0 + 10, heatX - 6, dy0 + 14, heatX + 6, dy0 + 18, heatX - 6, dy0 + 22, heatX + 6, dy0 + 26].join(' ').replace(/(\d) (\d)/g, '$1,$2'),
       fill: 'none', stroke: heatOn ? '#fdba74' : C.hot, 'stroke-width': 1.3 }));
     line(g, heatX, dy1, heatX, 88, { stroke: C.hot, 'stroke-width': 1.2 });
-    rect(g, heatX - 11, 88, 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
-    V.text(g, heatX, 98.5, 'SCR', { size: 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
+    rect(g, heatX - (narrow ? 14 : 11), 88, narrow ? 28 : 22, 14, { rx: 2, fill: '#0b1726', stroke: heatOn ? C.hot : C.mute, 'stroke-width': 1.2 });
+    V.text(g, heatX, 98.5, 'SCR', { size: narrow ? 10 : 8, fill: heatOn ? C.hot : C.mute, weight: 700 });
     // component names and live outputs above the duct
     var cap = narrow ? 10.5 : 10;
     label(g, fanX, 13, t('viz.bms.fan'), { size: cap });
@@ -171,7 +171,7 @@
     label(g, heatX, 13, t('viz.bms.heater'), { size: cap, fill: C.hot });
     V.tag(g, coilX, 29, running ? pct(valve) : '—', coilOn ? 'cold' : null, { size: 11 });
     V.tag(g, heatX, 29, running ? pct(heater) : '—', heatOn ? 'hot' : null, { size: 11 });
-    V.tag(g, dx0 - 4, 29, 'OA ' + degC(m.Tout, 0), null, { size: 10, anchor: 'start' });
+    V.tag(g, dx0 - 4, 29, 'OA ' + degC(m.Tout, 0), null, { size: narrow ? 11.5 : 10, anchor: 'start' });
 
     // room
     var Tnow = a ? a.T : m.Tinit, RHnow = a ? a.RH : m.RHinit;
@@ -188,8 +188,8 @@
     // gains into the room (bottom-left)
     var gy = roomBot - 30;
     for (var w = 0; w < 3; w++) g.appendChild(el('path', { d: 'M' + (dx0 + 12 + w * 6) + ',' + (gy + 16) + ' q-3,-5 0,-9 q3,-5 0,-10', fill: 'none', stroke: C.hot, 'stroke-width': 1.3 }));
-    V.text(g, dx0 + 36, gy, 'Q_gain ' + (fin(m.Qgain) ? V.num(m.Qgain, 1) + ' kW' : '—'), { size: 10, anchor: 'start', fill: '#ffd9b8' });
-    V.text(g, dx0 + 36, gy + 14, 'UA·ΔT ' + (a ? V.num(a.qWall, 2) + ' kW' : '—'), { size: 10, anchor: 'start', fill: '#ffd9b8' });
+    V.text(g, dx0 + 36, gy, 'Q_gain ' + (fin(m.Qgain) ? V.num(m.Qgain, 1) + ' kW' : '—'), { size: narrow ? 11.5 : 10, anchor: 'start', fill: '#ffd9b8' });
+    V.text(g, dx0 + 36, gy + 14, 'UA·ΔT ' + (a ? V.num(a.qWall, 2) + ' kW' : '—'), { size: narrow ? 11.5 : 10, anchor: 'start', fill: '#ffd9b8' });
     // temperature colour scale (wide only): heating SP at 1/3, cooling SP at 2/3 of the bar
     if (!narrow && fin(m.spH) && fin(m.spC) && m.spC >= m.spH) {
       var sx = dx1 - 118, sw = 100, sy = roomBot - 22, span = Math.max(0.5, m.spC - m.spH);
@@ -305,7 +305,7 @@
       var st = niceStep(rg[1] - rg[0], 3);
       for (var v = Math.ceil(rg[0] / st) * st; v <= rg[1] + 1e-9; v += st) {
         line(g, lay.L, Y(v), lay.R, Y(v), { stroke: C.grid2, 'stroke-width': 0.6 });
-        V.text(g, lay.L - 5, Y(v) + 3.5, V.num(v, st < 1 ? 1 : 0), { size: 10, anchor: 'end', fill: C.mute });
+        V.text(g, lay.L - 5, Y(v) + 3.5, V.num(v, st < 1 ? 1 : 0), { size: lay.narrow ? 11.5 : 10, anchor: 'end', fill: C.mute });
       }
       // setpoints / caps
       d.sps.forEach(function (s) {
@@ -325,7 +325,7 @@
     var hEnd = tEnd / 3600, hs = niceStep(hEnd, lay.narrow ? 4 : 6), last = lay.panels[2];
     for (var h = 0; h <= hEnd + 1e-9; h += hs) {
       line(g, X(h * 3600), last.y + last.h, X(h * 3600), last.y + last.h + 4, { stroke: C.mute });
-      V.text(g, X(h * 3600), last.y + last.h + 16, V.num(h, hs < 1 ? 1 : 0) + ' h', { size: 10, fill: C.mute });
+      V.text(g, X(h * 3600), last.y + last.h + 16, V.num(h, hs < 1 ? 1 : 0) + ' h', { size: lay.narrow ? 11.5 : 10, fill: C.mute });
     }
     var cur = el('g', { class: 'vbms-cursor' });
     svg.appendChild(cur);

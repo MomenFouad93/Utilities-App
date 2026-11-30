@@ -102,8 +102,8 @@
     });
     label(g, pos.IQ[0], pos.IQ[1] + nh / 2 + 16, t('viz.q.iqNote'), { size: 10, fill: C.mute });
     // arm captions
-    label(g, narrow ? 8 : 16, H - 30, t('viz.q.specArm'), { size: 10.5, fill: '#7fb3e6', align: 'left' });
-    label(g, narrow ? W - 8 : W - 16, H - 30, t('viz.q.verArm'), { size: 10.5, fill: '#7fb3e6', align: 'right' });
+    label(g, narrow ? 8 : 16, H - 30, t('viz.q.specArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'left' });
+    label(g, narrow ? W - 8 : W - 16, H - 30, t('viz.q.verArm'), { size: narrow ? 11.5 : 10.5, fill: '#7fb3e6', align: 'right' });
     // nodes
     m.stages.forEach(function (s) {
       var c = pos[s.id], x0 = c[0] - nw / 2, yy = c[1] - nh / 2, col = COL[s.status], cur = s.id === m.current;
@@ -113,7 +113,7 @@
       ng.appendChild(el('rect', { x: x0, y: yy, width: nw, height: nh, rx: 8, fill: FILL[s.status], stroke: col, 'stroke-width': cur ? 2 : 1.4 }));
       V.text(ng, x0 + 9, yy + 21, s.id, { size: narrow ? 16 : 18, anchor: 'start', fill: '#f1f7ff', weight: 800 });
       V.text(ng, x0 + nw - 9, yy + 20, s.total ? V.num(s.done, 0) + '/' + V.num(s.total, 0) : '—', { size: 12, anchor: 'end', fill: col, weight: 700 });
-      label(ng, c[0], yy + 38, t('viz.q.s.' + s.id), { size: narrow ? 10 : 10.5, fill: '#cfe3ff' });
+      label(ng, c[0], yy + 38, t('viz.q.s.' + s.id), { size: narrow ? 11.5 : 10.5, fill: '#cfe3ff' });
       // segmented bar: pass, fail, open
       var bx = x0 + 9, bw = nw - 18, by = yy + nh - 14, tot = Math.max(1, s.total);
       ng.appendChild(el('rect', { x: bx, y: by, width: bw, height: 5, rx: 2.5, fill: '#1c3350' }));

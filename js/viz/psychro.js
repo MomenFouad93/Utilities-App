@@ -223,8 +223,11 @@
       if (x < b.x0 + 1 || x + w > b.x1 - 1 || y < b.y0 + 1 || y + h > b.y1 - 1) return false;
       for (var k = 0; k < used.length; k++) { var u = used[k]; if (x < u[0] + u[2] && x + w > u[0] && y < u[1] + u[3] && y + h > u[1]) return false; }
       used.push([x, y, w, h]);
+      lastBox = [x, y, w, h];
       return true;
     }
+    var lastBox = null, labs = [];
+    function keep(node) { labs.push({ r: lastBox, el: node }); }
     var lab = el('g', { class: 'viz-ps-labels' });
     svg.appendChild(lab);
     // reserve the state point area first
@@ -236,7 +239,7 @@
       var txt = c.rh + '%', w = txt.length * 6.4 + 4, lx = p[0] - w - 2, ly = p[1] - 12;
       if (p[0] > b.x1 - 3) { lx = b.x1 - w - 3; ly = p[1] - 13; }
       else if (ly < b.y0 + 2) { lx = p[0] + 3; ly = b.y0 + 3; }      // leaves through the top: label just inside
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.cold, weight: 600 });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.cold, weight: 600 }));
     });
     m.hLines.forEach(function (l, k) {
       if (m.narrow && k % 2) return;
@@ -244,13 +247,13 @@
       if (!p) return;
       var txt = String(Math.round(l.h)), w = txt.length * 6.4 + 4, lx = p[0] - w - 4, ly = p[1] - 14;
       if (p[1] < b.y0 + 4) { lx = p[0] + 3; ly = b.y0 + 3; }
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.warn });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10.5, fill: C.warn }));
     });
     m.vLines.forEach(function (l) {
       var p = firstInside(m, l.pts);
       if (!p) return;
       var txt = V.num(l.v, m.view === 'zoom' ? 2 : 2), w = txt.length * 6 + 4, lx = p[0] + 2, ly = p[1] - 14;
-      if (free(lx, ly, w, 12)) V.text(lab, lx + w / 2, ly + 10, txt, { size: 10, fill: '#c4b5fd' });
+      if (free(lx, ly, w, 12)) keep(V.text(lab, lx + w / 2, ly + 10, txt, { size: 10, fill: '#c4b5fd' }));
     });
     if (m.zone.pts.length && !m.narrow) {
       var zx = m.X(22), zy = m.Y(wRH(22, 56, m.P));
@@ -265,7 +268,14 @@
     V.tag(svg, b.x0 + 4, 15, 'P = ' + V.num(m.P / 1000, 3) + ' kPa', m.pFallback ? 'warn' : null, { anchor: 'start', size: 11 });
     // legend keys (symbols only, words are in the HTML legend)
     // state point
-    if (m.ok) drawPoint(svg, m, t, clipId);
+    if (m.ok) {
+      // the point's tags win: a curve label they would cover is removed
+      var tags = drawPoint(svg, m, t, clipId) || [];
+      labs.forEach(function (L) {
+        var r = L.r; if (!r) return;
+        for (var q = 0; q < tags.length; q++) { var u = tags[q]; if (r[0] < u[0] + u[2] && r[0] + r[2] > u[0] && r[1] < u[1] + u[3] && r[1] + r[3] > u[1]) { if (L.el && L.el.parentNode) L.el.parentNode.removeChild(L.el); return; } }
+      });
+    }
   }
 
   function drawPoint(svg, m, t, clipId) {
@@ -318,6 +328,7 @@
     }
     // T on the bottom axis, only where it is free
     place(s.x, b.y1 - 11, 'T ' + V.num(p.T, 1), 'hot', 'middle', 10.5, [0]);
+    return used;
   }
 
   function create(t) {

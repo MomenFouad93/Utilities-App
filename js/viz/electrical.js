@@ -135,7 +135,7 @@
       if (cat === 'refrig') g.appendChild(V.el('rect', { x: x - r - 5, y: y - r - 5, width: 2 * r + 10, height: 2 * r + 10, rx: 4, fill: 'none', stroke: col, 'stroke-width': 1.2, 'stroke-dasharray': '3 2' }));
       g.appendChild(V.el('circle', { cx: x, cy: y, r: r, fill: BG, stroke: col, 'stroke-width': 2 }));
       V.text(g, x, y + 2, 'M', { size: 13, fill: col, weight: 800 });
-      V.text(g, x, y + 11, '3~', { size: 8, fill: col, weight: 700 });
+      V.text(g, x, y + 11, '3~', { size: 9.5, fill: col, weight: 700 });
     } else if (cat === 'light') {
       g.appendChild(V.el('circle', { cx: x, cy: y, r: r - 2, fill: BG, stroke: col, 'stroke-width': 2 }));
       var d = (r - 2) * 0.7;
