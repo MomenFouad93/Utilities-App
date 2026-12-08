@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>IBEx × Cairo</title>
+<meta name="claude:search" content="Interactive study map of a closed improvement loop with four elements and a ring of enablers. Tap an element to see what the framework says next to the digital tools built at a pharmaceutical plant in Cairo. Has a present mode with big text, and a notes box per element. Looks like a navy and coral loop diagram. Also called IBEx study app or lean loop explorer.">
+<style>
+:root{
+  --navy:#242269; --coral:#F55B41; --green:#91C361; --blue:#323C8E; --purple:#9B7DCD;
+  --gold:#FDC300; --tint:#D3DEF2; --gray:#E7E6E6; --ink:#1b1b3a;
+  --font:'Century Gothic','Questrial','Segoe UI',Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#f4f6fb;color:var(--ink);font-family:var(--font)}
+body{min-height:100vh;display:flex;flex-direction:column}
+header{background:var(--navy);color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px;letter-spacing:.3px}
+header h1 b{color:var(--coral)}
+header .sub{font-size:12px;opacity:.8;flex:1;min-width:150px}
+.btn{font-family:var(--font);border:0;border-radius:999px;padding:9px 16px;font-size:14px;cursor:pointer;background:var(--coral);color:#fff;font-weight:700}
+.btn.ghost{background:transparent;border:1.5px solid #fff;color:#fff}
+.btn.sm{padding:6px 12px;font-size:12px}
+main{width:100%;max-width:980px;margin:0 auto;padding:14px 14px 90px;display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:860px){main{grid-template-columns:420px 1fr;align-items:start}}
+.card{background:#fff;border-radius:16px;box-shadow:0 2px 10px rgba(36,34,105,.08);padding:14px}
+.loopwrap{text-align:center}
+svg#loop{width:100%;height:auto;max-width:440px}
+.node{cursor:pointer;outline:none}
+.node rect{transition:transform .15s, filter .15s;stroke:#fff;stroke-width:3}
+.node:hover rect,.node:focus rect{filter:brightness(1.08)}
+.node.active rect{stroke:var(--navy);stroke-width:4}
+.node text{fill:#fff;font-weight:700;pointer-events:none;font-family:var(--font)}
+.flow{fill:none;stroke:var(--navy);stroke-width:3;stroke-dasharray:6 8;opacity:.55;animation:dash 1.6s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-28}}
+@media(prefers-reduced-motion:reduce){.flow{animation:none}}
+.center text{fill:var(--navy);font-weight:700;font-family:var(--font)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:8px}
+.chip{border:2px solid var(--gold);background:#fff8dc;color:var(--navy);border-radius:999px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;font-family:var(--font)}
+.chip.active{background:var(--gold)}
+.chip.pc{border-color:var(--navy);background:var(--tint)}
+.chip.pc.active{background:var(--navy);color:#fff}
+.hint{font-size:12px;color:#5a5a7a;margin:6px 0 0}
+.detail h2{margin:0 0 2px;font-size:20px;color:var(--navy)}
+.detail .tag{display:inline-block;font-size:11px;font-weight:700;color:#fff;border-radius:999px;padding:3px 10px;margin-bottom:8px}
+.sec{margin-top:12px}
+.sec h3{margin:0 0 6px;font-size:13px;letter-spacing:.6px;text-transform:uppercase;color:var(--coral)}
+.sec ul{margin:0;padding-left:18px;line-height:1.5;font-size:15px}
+.tools{display:grid;gap:8px}
+.tool{border-left:5px solid var(--green);background:#f7faf2;border-radius:10px;padding:9px 11px}
+.tool b{display:block;color:var(--navy);font-size:14px}
+.tool span{font-size:13px;color:#46465f;line-height:1.4}
+.tool.gap{border-left-color:var(--gold);background:#fffbe9}
+.say{background:var(--navy);color:#fff;border-radius:12px;padding:11px 13px;font-size:14px;line-height:1.45}
+.say small{display:block;color:var(--gold);font-weight:700;letter-spacing:.5px;margin-bottom:3px;font-size:11px}
+textarea{width:100%;min-height:90px;border:1.5px solid var(--tint);border-radius:10px;padding:10px;font-family:var(--font);font-size:14px;resize:vertical}
+.note-s{font-size:11px;color:#6a6a86;margin-top:4px;min-height:14px}
+footer{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--gray);padding:8px 14px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#6a6a86;z-index:5}
+.wm{font-weight:800;color:var(--navy);letter-spacing:1.5px}
+.wm i{color:var(--coral);font-style:normal}
+.wm em{font-weight:400;color:var(--coral);font-size:10px;margin-left:6px;letter-spacing:0}
+/* present mode */
+#present{position:fixed;inset:0;background:var(--navy);color:#fff;z-index:20;display:none;flex-direction:column;padding:18px 22px 16px}
+#present.on{display:flex}
+#present .top{display:flex;justify-content:space-between;align-items:center}
+#present .step{font-size:13px;opacity:.75;letter-spacing:1px}
+#present .body{flex:1;overflow:auto;display:flex;flex-direction:column;justify-content:center;gap:14px;max-width:900px;width:100%;margin:0 auto}
+#present h2{margin:0;font-size:clamp(28px,6vw,52px)}
+#present .pill{align-self:flex-start;font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;color:#fff}
+#present .cols{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:760px){#present .cols{grid-template-columns:1fr 1fr}}
+#present .col{background:rgba(255,255,255,.08);border-radius:14px;padding:14px 16px}
+#present .col h3{margin:0 0 8px;color:var(--gold);font-size:13px;letter-spacing:.8px;text-transform:uppercase}
+#present .col li{font-size:clamp(16px,2.6vw,24px);line-height:1.45;margin-bottom:4px}
+#present .col ul{margin:0;padding-left:20px}
+#present .nav{display:flex;justify-content:space-between;align-items:center;gap:10px}
+#present .dots{display:flex;gap:8px}
+#present .dot{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.3)}
+#present .dot.on{background:var(--coral)}
+#present .btn.big{padding:12px 26px;font-size:16px}
+#present .btn[disabled]{opacity:.35;cursor:default}
+</style>
+</head>
+<body>
+<header>
+  <h1>IBEx <b>×</b> Cairo</h1>
+  <div class="sub">The IBEx loop, linked to the tools built at the Cairo site</div>
+  <button class="btn ghost sm" id="btnPresent">Present mode</button>
+</header>
+
+<main>
+  <section class="card loopwrap" aria-label="IBEx loop">
+    <svg id="loop" viewBox="0 0 440 440" role="group" aria-label="IBEx closed loop with four elements">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#242269" opacity=".75"/>
+        </marker>
+      </defs>
+      <!-- flow arcs: top -> right -> bottom -> left -> top -->
+      <path class="flow" d="M 262 78 A 150 150 0 0 1 362 178" marker-end="url(#arr)"/>
+      <path class="flow" d="M 362 262 A 150 150 0 0 1 262 362" marker-end="url(#arr)"/>
+      <path class="flow" d="M 178 362 A 150 150 0 0 1 78 262" marker-end="url(#arr)"/>
+      <path class="flow" d="M 78 178 A 150 150 0 0 1 178 78" marker-end="url(#arr)"/>
+      <g class="center">
+        <circle cx="220" cy="220" r="62" fill="#fff" stroke="#D3DEF2" stroke-width="3"/>
+        <text x="220" y="212" text-anchor="middle" font-size="12">To serve</text>
+        <text x="220" y="228" text-anchor="middle" font-size="12">Patients'</text>
+        <text x="220" y="244" text-anchor="middle" font-size="12">needs</text>
+      </g>
+      <g class="node" id="n-strategic" data-id="strategic" role="button" tabindex="0" aria-label="Strategic Alignment">
+        <rect x="140" y="22" width="160" height="56" rx="16" fill="#9B7DCD"/>
+        <text x="220" y="46" text-anchor="middle" font-size="14">Strategic</text>
+        <text x="220" y="64" text-anchor="middle" font-size="14">Alignment</text>
+      </g>
+      <g class="node" id="n-piloting" data-id="piloting" role="button" tabindex="0" aria-label="Performance Piloting">
+        <rect x="290" y="192" width="140" height="56" rx="16" fill="#323C8E"/>
+        <text x="360" y="216" text-anchor="middle" font-size="14">Performance</text>
+        <text x="360" y="234" text-anchor="middle" font-size="14">Piloting</text>
+      </g>
+      <g class="node" id="n-improvement" data-id="improvement" role="button" tabindex="0" aria-label="Continuous Improvement">
+        <rect x="140" y="362" width="160" height="56" rx="16" fill="#F55B41"/>
+        <text x="220" y="386" text-anchor="middle" font-size="14">Continuous</text>
+        <text x="220" y="404" text-anchor="middle" font-size="14">Improvement</text>
+      </g>
+      <g class="node" id="n-teams" data-id="teams" role="button" tabindex="0" aria-label="High Performing Teams">
+        <rect x="10" y="192" width="140" height="56" rx="16" fill="#6BA43A"/>
+        <text x="80" y="216" text-anchor="middle" font-size="14">High Performing</text>
+        <text x="80" y="234" text-anchor="middle" font-size="14">Teams</text>
+      </g>
+    </svg>
+    <div class="chips">
+      <button class="chip" id="c-enablers" data-id="enablers">Enablers</button>
+      <button class="chip pc" id="c-process" data-id="process">Process Confirmation</button>
+    </div>
+    <p class="hint">Tap an element. Arrows show the loop: align, pilot, improve, grow the team, then align again.</p>
+  </section>
+
+  <section class="card detail" id="detail" aria-live="polite"></section>
+</main>
+
+<div id="present" role="dialog" aria-label="Present mode">
+  <div class="top">
+    <div class="step" id="pStep"></div>
+    <button class="btn ghost sm" id="pClose">Close</button>
+  </div>
+  <div class="body" id="pBody"></div>
+  <div class="nav">
+    <button class="btn big" id="pPrev">Back</button>
+    <div class="dots" id="pDots"></div>
+    <button class="btn big" id="pNext">Next</button>
+  </div>
+</div>
+
+<footer>
+  <span>Cairo links = my own reading of IBEx</span>
+  <span class="wm">SERVIER<i> ✱</i><em>moved by you</em></span>
+</footer>
+
+<script>
+(function(){
+  var DATA = {
+    strategic:{
+      name:"Strategic Alignment", color:"#9B7DCD", order:1,
+      ibex:[
+        "Maturity Assessments, Strategy Deployment, Value Stream Management, Portfolio",
+        "Ambition: \"To serve Patients' needs\"",
+        "Not a daily task, but it drives the daily tasks, the projects and the CI plans"
+      ],
+      cairo:[
+        {t:"KPI Booklet v8.0", d:"6 dimensions, 2 clients (Patients: Quality, Cost, Delivery. People: Safety, CSR, Engagement). The targets the site pilots against."},
+        {t:"Project Roadmap app", d:"One view of the site projects, so the portfolio is visible and not only in Excel files."}
+      ],
+      say:"Strategy gives the targets. Everything we build in Cairo starts from those targets, not from the tool."
+    },
+    piloting:{
+      name:"Performance Piloting", color:"#323C8E", order:2,
+      ibex:[
+        "Gap between actual and target",
+        "Visual Performance Cascade",
+        "Standardization of processes",
+        "Visual performance management meetings"
+      ],
+      cairo:[
+        {t:"VPM project (I lead it)", d:"Digital boards for T3, T4 and T5 tiers, tested as a proof of concept on Fabriq, linked to the KPI Booklet."},
+        {t:"Line Machine Daily Board", d:"Power BI board per line and machine: OEE, breakdowns, MTTR, MTBF, safety, quality, PM, actions."}
+      ],
+      say:"The board shows the gap every day. The meeting around the board is where the gap becomes an action."
+    },
+    improvement:{
+      name:"Continuous Improvement", color:"#F55B41", order:3,
+      ibex:[
+        "4 benefits: Enhanced Problem Solving, Increased Equipment Efficiency, Boosted Productivity, Elevated Quality and Customer Satisfaction",
+        "Portal topics: Structured Problem Solving, Improve Business Process, Improve Equipment Efficiency, Operational Capacity Management"
+      ],
+      cairo:[
+        {t:"3C cards and A3 sheets", d:"The site's current method for Structured Problem Solving."},
+        {t:"Work Log app", d:"Breakdowns, analyses and suggestions logged by the team, so a repeat failure is visible."},
+        {t:"Digital CILT app", d:"Autonomous maintenance (TPM) for Körber BE4 blister and P4 cartoner operators. Supports Improve Equipment Efficiency."},
+        {t:"TPM framework", d:"The site's maintenance framework that these tools sit inside."}
+      ],
+      say:"Two clear topics for me: Structured Problem Solving with the Work Log, and Improve Equipment Efficiency with the Digital CILT."
+    },
+    teams:{
+      name:"High Performing Teams", color:"#6BA43A", order:4,
+      ibex:[
+        "Capabilities, gemba walks, daily tiered management",
+        "Coaching, ownership, empowerment",
+        "Portal topics: Reinforce CI Mindset, Improve Team's Capabilities, Leader Excellence"
+      ],
+      cairo:[
+        {t:"My team of 3 technicians", d:"Each works across mechanical, electrical and automation."},
+        {t:"Team achievement log", d:"Per machine, savings and beyond-scope work, fed by voice notes through a Telegram bot."},
+        {t:"Electrical Lab (LOTO) app", d:"Offline practice board for training the maintenance team."},
+        {t:"Maintenance excellence package", d:"Deck, templates and SOPs to move the team from corrective toward predictive work."}
+      ],
+      say:"Tools only work when the team owns them. Training and recognition are how the habit stays."
+    },
+    enablers:{
+      name:"Enablers", color:"#C99A00", order:5,
+      ibex:[
+        "Boosters, Kaizen Events, Digitalisation, Project Management",
+        "They support all four elements of the loop"
+      ],
+      cairo:[
+        {t:"Digitalisation", d:"Fabriq, Power BI and the in-house apps (Work Log, Digital CILT, Roadmap, Electrical Lab)."},
+        {t:"Project Management", d:"Project Roadmap app."},
+        {t:"Boosters and Kaizen Events", d:"Add what you learn at the bootcamp in the notes box below.", gap:true}
+      ],
+      say:"Digitalisation is where my work sits. I want to learn how Boosters and Kaizen Events fit next to it."
+    },
+    process:{
+      name:"Process Confirmation", color:"#242269", order:6,
+      ibex:[
+        "Top-level element in the IBEx menu, around the loop",
+        "Checks that the standard is really followed"
+      ],
+      cairo:[
+        {t:"To add", d:"Note the bootcamp definition here, then link it to the Cairo checks you already run (for example daily board reviews or CILT audits).", gap:true}
+      ],
+      say:"Check the exact meaning in the bootcamp before using this one in front of the group."
+    }
+  };
+  var ORDER=["strategic","piloting","improvement","teams","enablers","process"];
+  var cur="improvement";
+  var $=function(s){return document.querySelector(s)};
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+
+  function store(k,v){try{if(v===undefined){return localStorage.getItem(k)}localStorage.setItem(k,v)}catch(e){return null}}
+
+  function render(id){
+    cur=id; var d=DATA[id];
+    var h='<span class="tag" style="background:'+d.color+'">'+(d.order<=4?'Element '+d.order+' of 4':(id==="enablers"?'Enabler':'Top level'))+'</span>';
+    h+='<h2>'+esc(d.name)+'</h2>';
+    h+='<div class="sec"><h3>IBEx says</h3><ul>'+d.ibex.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>';
+    h+='<div class="sec"><h3>Built in Cairo</h3><div class="tools">'+d.cairo.map(function(c){return '<div class="tool'+(c.gap?' gap':'')+'"><b>'+esc(c.t)+'</b><span>'+esc(c.d)+'</span></div>'}).join('')+'</div></div>';
+    h+='<div class="sec"><div class="say"><small>SAY IT IN ONE LINE</small>'+esc(d.say)+'</div></div>';
+    h+='<div class="sec"><h3>My notes from the bootcamp</h3><textarea id="note" placeholder="Write what you learn here. Saved on this device."></textarea><div class="note-s" id="noteS"></div></div>';
+    $("#detail").innerHTML=h;
+    var ta=$("#note"); ta.value=store("ibexcairo_note_"+id)||"";
+    ta.addEventListener("input",function(){store("ibexcairo_note_"+id,ta.value);$("#noteS").textContent="Saved"});
+    document.querySelectorAll(".node").forEach(function(n){n.classList.toggle("active",n.dataset.id===id)});
+    document.querySelectorAll(".chip").forEach(function(n){n.classList.toggle("active",n.dataset.id===id)});
+  }
+
+  document.querySelectorAll(".node,.chip").forEach(function(n){
+    n.addEventListener("click",function(){render(n.dataset.id)});
+    n.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();render(n.dataset.id)}});
+  });
+
+  /* present mode */
+  var pi=0;
+  function pRender(){
+    var id=ORDER[pi], d=DATA[id];
+    $("#pStep").textContent="STEP "+(pi+1)+" OF "+ORDER.length;
+    var b='<h2 style="border-left:8px solid '+d.color+';padding-left:14px">'+esc(d.name)+'</h2><div class="cols">';
+    b+='<div class="col"><h3>IBEx says</h3><ul>'+d.ibex.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul></div>';
+    b+='<div class="col"><h3>Built in Cairo</h3><ul>'+d.cairo.map(function(c){return '<li><b>'+esc(c.t)+'</b></li>'}).join('')+'</ul></div></div>';
+    $("#pBody").innerHTML=b;
+    $("#pDots").innerHTML=ORDER.map(function(_,i){return '<span class="dot'+(i===pi?' on':'')+'"></span>'}).join('');
+    $("#pPrev").disabled=pi===0; $("#pNext").disabled=pi===ORDER.length-1;
+  }
+  function pOpen(){pi=Math.max(0,ORDER.indexOf(cur));$("#present").classList.add("on");pRender()}
+  function pClose(){$("#present").classList.remove("on");render(ORDER[pi])}
+  $("#btnPresent").addEventListener("click",pOpen);
+  $("#pClose").addEventListener("click",pClose);
+  $("#pNext").addEventListener("click",function(){if(pi<ORDER.length-1){pi++;pRender()}});
+  $("#pPrev").addEventListener("click",function(){if(pi>0){pi--;pRender()}});
+  document.addEventListener("keydown",function(e){
+    if(!$("#present").classList.contains("on"))return;
+    if(e.key==="ArrowRight"||e.key==="PageDown"){$("#pNext").click()}
+    else if(e.key==="ArrowLeft"||e.key==="PageUp"){$("#pPrev").click()}
+    else if(e.key==="Escape"){pClose()}
+  });
+
+  render(cur);
+})();
+</script>
+</body>
+</html>
